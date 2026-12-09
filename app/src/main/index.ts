@@ -971,6 +971,12 @@ app.whenReady().then(() => {
         inUse: [...modelsInUse(setup.installed(), model.loaded()), ...(voice?.inUse ? [voice.file] : [])], installed: setup.installed(), parakeetOff: !!parakeetOff() }
     },
     ...(isFake() ? { sha256Override: 'FAKE' } : {}),
+    // Meet Note: the Burmese model ships inside the app, so Settings lists it next to the downloaded ones
+    bundled: () => {
+      const dir = burmeseModelDir()
+      return dir ? [{ id: 'myanmar-asr', name: 'Myanmar ASR (Burmese)', // English only for now (not in the translation tables)
+        purpose: 'Transcribes Burmese when Burmese is the spoken language. Built into Meet Note.', files: [join(dir, 'myanmar_asr.onnx'), join(dir, 'tokens.json')] }] : []
+    },
   })
   ipcMain.handle('models:list', () => modelStorage.list())
   ipcMain.handle('models:remove', (event, id: unknown) => event.sender === win?.webContents ? modelStorage.remove(id) : 'failed')

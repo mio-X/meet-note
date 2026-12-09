@@ -1,5 +1,5 @@
 import type { Catalog } from '@yogurt/picker'
-import { lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { LocalModel, ModelInventory, RemoveModelResult } from '../shared/models'
 import { msg } from '../shared/i18n'
@@ -65,7 +65,10 @@ function filesOnDisk(dir: string): File[] {
   } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error }
 }
 
-export function createModelStorage(o: { dir: string; catalog: Catalog; activity(): ModelActivity; sha256Override?: string }) {
+/** a model shipped inside the app rather than downloaded (Meet Note's Burmese model): listed, never removed */
+export type BundledModel = { id: string; name: string; purpose: string; files: string[] }
+
+export function createModelStorage(o: { dir: string; catalog: Catalog; activity(): ModelActivity; sha256Override?: string; bundled?: () => BundledModel[] }) {
   const definitions = modelFiles(o.catalog)
   const inspect = () => {
     const files = new Map(filesOnDisk(resolve(o.dir)).map(f => [f.path, f]))
@@ -90,6 +93,12 @@ export function createModelStorage(o: { dir: string; catalog: Catalog; activity(
         .map(suffix => files.get(path + suffix)).filter((f): f is File => !!f)
       if (!owned.length && fraction === undefined) continue
       add(model, owned, inUse.has(path), fraction)
+    }
+    // shipped with the app: in use whenever it is there, and not the person's to remove
+    for (const b of o.bundled?.() ?? []) {
+      let bytes = 0
+      try { for (const f of b.files) bytes += statSync(f).size } catch { continue }
+      entries.push({ files: [], row: { id: b.id, name: b.name, purpose: b.purpose, bytes, inUse: true, blocked: 'in-use' } })
     }
     if (files.size) {
       const leftovers = [...files.values()]

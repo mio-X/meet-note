@@ -212,3 +212,19 @@ it('lists the voice model of Tell speakers apart by its name, in use while that 
     expect(fetching.remove(voices.id)).not.toBe('removed')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+describe('Meet Note: models shipped inside the app', () => {
+  it('lists the Burmese model as in use with its real size, and never removes it', () => {
+    const dir = temp(), shipped = temp()
+    writeFileSync(join(shipped, 'myanmar_asr.onnx'), 'x'.repeat(100)); writeFileSync(join(shipped, 'tokens.json'), '[]')
+    const activity: ModelActivity = { inUse: [], downloads: new Map(), busy: false }
+    const bundled = [{ id: 'myanmar-asr', name: 'Myanmar ASR (Burmese)', purpose: 'Transcribes Burmese.', files: [join(shipped, 'myanmar_asr.onnx'), join(shipped, 'tokens.json')] }]
+    const storage = createModelStorage({ dir, catalog, activity: () => activity, bundled: () => bundled })
+    expect(storage.list()).toEqual({ models: [{ id: 'myanmar-asr', name: 'Myanmar ASR (Burmese)', purpose: 'Transcribes Burmese.', bytes: 102, inUse: true, blocked: 'in-use' }], bytes: 102 })
+    expect(storage.remove('myanmar-asr')).toBe('missing')
+    expect(existsSync(join(shipped, 'myanmar_asr.onnx'))).toBe(true)
+    // a build without it: nothing listed
+    rmSync(join(shipped, 'tokens.json'))
+    expect(storage.list().models).toEqual([])
+  })
+})
