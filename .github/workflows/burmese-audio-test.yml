@@ -1,0 +1,51 @@
+# Meet Note step 4: the Burmese model on real Burmese conversation from the internet, next to whisper large-v3-turbo.
+# Source: Frontier Myanmar's Doh Athan podcast (Burmese interviews and discussions), its newest episodes.
+# YouTube refuses GitHub's servers, so a podcast feed stands in for YouTube meeting recordings.
+name: Burmese audio test
+on:
+  push:
+    branches: [burmese-asr]
+    paths: ['burmese/youtube_test.py', '.github/workflows/burmese-audio-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  FEED: https://feeds.soundcloud.com/users/soundcloud:users:338276826/sounds.rss
+  EPISODES: '3'
+  SKIP_S: '60'
+  MINUTES: '4'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q onnxruntime==1.23.2 numpy faster-whisper
+      - name: The Burmese model (burmese-model-v1 release)
+        run: gh release download burmese-model-v1 -R "$GITHUB_REPOSITORY" -D model -p 'myanmar_asr.onnx' -p 'tokens.json'
+      - name: Download the audio
+        run: |
+          mkdir -p audio
+          curl -sSfL "$FEED" -o feed.xml
+          python - <<'PY'
+          import os, re, subprocess, xml.etree.ElementTree as ET
+          items = ET.parse('feed.xml').getroot().findall('./channel/item')[: int(os.environ['EPISODES'])]
+          for n, it in enumerate(items):
+              title, url = it.findtext('title'), it.find('enclosure').get('url')
+              print(f'{n}: {title} | {it.findtext("pubDate")} | {url}')
+              subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-ss', os.environ['SKIP_S'], '-t', str(int(os.environ['MINUTES']) * 60),
+                              '-i', url, '-ar', '16000', '-ac', '1', f'audio/episode-{n}.wav'], check=True)
+          PY
+          ls -la audio
+      - name: Read it
+        run: |
+          set -o pipefail
+          { echo "# Burmese model vs whisper on Doh Athan (Frontier Myanmar) episodes"; python burmese/youtube_test.py model audio/*.wav --whisper; } | tee -a "$GITHUB_STEP_SUMMARY"
