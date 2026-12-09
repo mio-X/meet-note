@@ -2,6 +2,10 @@
 # By hand: give one or more YouTube links (or yt-dlp searches like "ytsearch2:...") and how much of each to read.
 name: Burmese YouTube test
 on:
+  # until this is on main, a push of the test itself runs it with the defaults below
+  push:
+    branches: [burmese-asr]
+    paths: ['burmese/youtube_test.py', '.github/workflows/burmese-youtube.yml']
   workflow_dispatch:
     inputs:
       videos:
@@ -34,9 +38,9 @@ jobs:
         run: gh release download burmese-model-v1 -R "$GITHUB_REPOSITORY" -D model -p 'myanmar_asr.onnx' -p 'tokens.json'
       - name: Download the audio
         env:
-          VIDEOS: ${{ inputs.videos }}
-          MINUTES: ${{ inputs.minutes }}
-          SKIP: ${{ inputs.skip }}
+          VIDEOS: ${{ inputs.videos || 'ytsearch3:မြန်မာ ဆွေးနွေးပွဲ အစည်းအဝေး' }}
+          MINUTES: ${{ inputs.minutes || '4' }}
+          SKIP: ${{ inputs.skip || '120' }}
         run: |
           mkdir -p audio
           end=$(( SKIP + MINUTES * 60 ))
