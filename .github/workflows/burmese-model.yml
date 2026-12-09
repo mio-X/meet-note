@@ -51,7 +51,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p clips
-          cp hf/example.mp3 clips/
+          cp hf/example.mp3 clips/ 2>/dev/null || echo "no example.mp3 in this model"
           python - <<'PY'
           import tarfile
           from huggingface_hub import hf_hub_download
