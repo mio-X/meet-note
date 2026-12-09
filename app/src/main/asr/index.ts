@@ -15,6 +15,7 @@ import { basename, dirname, join } from 'node:path'
 import { createWhisperServer, parakeetServerPath, recoverer, vadModelPath, whisperServerPath, type WhisperServer } from './server'
 import { clipStart, hearsClip } from './speedCheck'
 import { MissingDictationModel } from '../../shared/dictation'
+import type { BurmeseRecognizer } from './burmeseProcess'
 import { createParakeetReader, createTranscriber, type Line, type Target, type Transcribe } from './transcribe'
 import { engineFor, parakeetCovers } from './parakeet'
 import { meetingWords, respell, whisperPrompt } from '../vocab'
@@ -212,6 +213,8 @@ export function warmDictation(): Promise<void> | undefined {
 }
 
 export const SERVER_IDLE_MS = 10 * 60_000
+/** the Burmese model's process, let go with the speech servers after the last meeting */
+let idleBurmese: BurmeseRecognizer | undefined
 let idleTimer: NodeJS.Timeout | undefined
 let idleMs = SERVER_IDLE_MS
 
@@ -242,9 +245,11 @@ function serverFor(model: string, pidFile: string | undefined, make?: (model: st
 /** no meeting left to transcribe: whisper-server's memory goes back to the Mac after a while */
 function armServerIdle() {
   clearTimeout(idleTimer)
-  if (sessions.size || !servers.size) return
+  if (sessions.size || (!servers.size && !idleBurmese)) return
   idleTimer = setTimeout(() => {
     if (sessions.size) return
+    idleBurmese?.stop()
+    idleBurmese = undefined
     const all = [...servers.values()]
     servers.clear()
     for (const s of all) void s.srv.stop().catch((e) => console.error('stopping a speech server failed', e))
@@ -303,6 +308,8 @@ export function hookTranscription(p: {
   speech?: { host: SpeechHost; binary: string; ui: () => string; last: () => string | null; locales?: () => Promise<SpeechLocales>; install?: (locale: string) => Promise<boolean> }
   /** the spoken language picked in Settings or the note (English only when left out) */
   spoken?: () => Spoken
+  /** Meet Note: the Burmese model (asr/burmeseProcess.ts), for Burmese tracks; none: whisper reads Burmese too */
+  burmese?: () => BurmeseRecognizer | undefined
   /** a live transcript came out incomplete (whisper-server died, #127): its saved recording waits to be transcribed */
   queued?: (meetingId: string) => void
   /** Windows and Linux, from the speed check: whisper on the processor alone (faster there than the built-in graphics) */
@@ -442,7 +449,14 @@ export function hookTranscription(p: {
           },
           onUncovered: (language: string) => { try { p.uncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) } },
         }
-        transcribe = createTranscriber({ ...(parakeet ? { parakeet } : {}), url: () => url(srv), recover: (reason, used) => recoverer(srv, { slow: tooSlow, gaveUp })(reason, used),
+        const bm = p.burmese?.()
+        if (bm) idleBurmese = bm
+        const burmese = bm && {
+          read: bm.read,
+          onFailed: ({ track, error, never }: { track: Track; error: unknown; never: boolean }) =>
+            console.warn('ASR', `${track}: the Burmese model ${never ? 'never answered' : 'failed twice in a row'} in this meeting (${error instanceof Error ? error.message : String(error)}): whisper reads this track from here on`),
+        }
+        transcribe = createTranscriber({ ...(parakeet ? { parakeet } : {}), ...(burmese ? { burmese } : {}), url: () => url(srv), recover: (reason, used) => recoverer(srv, { slow: tooSlow, gaveUp })(reason, used),
           // a saved recording has no hurry: on the processor a request may take 10 times its audio
           timeoutMs: (n) => (later && srv.cpuOnly ? Math.max(srv.timeoutMs(n), Math.round((n / 16) * 10)) : srv.timeoutMs(n)),
           onTimed: (n, ms, used) => { srv.timed(n, ms, used); tooSlow() },
@@ -705,4 +719,4 @@ export async function releaseIdleSpeech(): Promise<void> {
   await Promise.all(all.map((s) => s.srv.stop().catch((e) => console.error('stopping a speech server failed', e))))
 }
 
-export function stopTranscriptionServer() { clearTimeout(idleTimer); for (const s of servers.values()) s.srv.kill(); servers.clear() }
+export function stopTranscriptionServer() { clearTimeout(idleTimer); idleBurmese?.stop(); idleBurmese = undefined; for (const s of servers.values()) s.srv.kill(); servers.clear() }

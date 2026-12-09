@@ -72,5 +72,8 @@ if (!existsSync(words) || sha(words) !== WORDS_SHA256) {
   console.log(`fetched ${words}`)
 }
 
+// Meet Note: the Burmese speech model (scripts/burmese-model.mjs)
+run(process.execPath, [join(here, 'burmese-model.mjs')])
+
 if (process.env.YOGURT_NO_WHISPER === '1') console.log('whisper-server left out (YOGURT_NO_WHISPER=1)')
 else run(process.execPath, [join(here, 'whisper-build.mjs'), ...process.argv.slice(2)])

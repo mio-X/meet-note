@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
+  # read: also what downloading the Burmese model from this repository's release needs
   contents: read
 
 env:
@@ -60,8 +61,13 @@ jobs:
         run: pnpm -C app typecheck
       - name: Unit tests
         run: pnpm -C app test
-      - name: Build (helpers, whisper-server, app)
+      - name: Build (helpers, whisper-server, the Burmese model, app)
+        env:
+          # the Burmese model is on this repository's burmese-model-v1 release (app/scripts/burmese-model.mjs)
+          GITHUB_TOKEN: ${{ github.token }}
         run: pnpm -C app build
+      - name: The Burmese model runs here
+        run: node app/scripts/burmese-smoke.mjs
       - name: Package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

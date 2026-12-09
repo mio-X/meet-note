@@ -21,10 +21,16 @@ files:
   - "!**/node_modules/@node-llama-cpp/{linux,mac,win-arm64}*/**"
   - "!**/node_modules/node-llama-cpp/bins/{linux,mac,win-arm64}*/**"
   - "!**/node_modules/sherpa-onnx-{linux,darwin,win-arm64,win-ia32}*/**"
+  # and only onnxruntime's Windows x64 build (the Burmese model)
+  - "!**/node_modules/onnxruntime-node/bin/napi-v*/{linux,darwin}/**"
+  - "!**/node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"
 extraResources:
   # the helpers (scripts/native.mjs): the Rust recorder, system helper and AI apps relay, and whisper-server and parakeet-server
   - from: resources/bin
     to: bin
+  # Meet Note: the Burmese speech model (scripts/burmese-model.mjs fetches it, checked against its sha256)
+  - from: resources/burmese
+    to: burmese
   # Silero VAD for whisper-server (whisper-build.mjs fetches it, checked against its sha256)
   - from: resources/vad
     to: vad
@@ -52,6 +58,8 @@ asarUnpack:
   # sherpa-onnx's addon and its onnxruntime libraries load from disk too
   - "**/node_modules/sherpa-onnx-node/**"
   - "**/node_modules/sherpa-onnx-*/**"
+  # the Burmese model's onnxruntime addon and its DLLs load from disk too
+  - "**/node_modules/onnxruntime-node/**"
 win:
   artifactName: MeetNote-windows-${arch}.${ext}
   # sign the DLLs and native modules too when signing is set up: with Windows Code Integrity on, an unsigned

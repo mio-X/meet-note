@@ -6,6 +6,7 @@ import { tokens } from './echo'
 import { joinSaid, unspaced } from '../../shared/said'
 import { isPromptEcho, isSilenceGuess, isSubtitleCredit, withoutPromptLabel } from './hallucination'
 import { isPhantom, lineLevel } from './phantom'
+import { burmeseSegments, isBurmese, type BurmeseToken } from './burmese'
 import { engineFor, garbageSignal, garbageWatch, GARBAGE_MIN_CLEAR_MS, judgeable, parakeetCovers, parakeetPasses, parakeetSegments, shortAndUnsure, type Engine, type ParakeetToken } from './parakeet'
 
 /** What a chunk turns into: lines on meeting time. The meeting and the speaker are added where they are saved. */
@@ -114,6 +115,16 @@ type Opts = Target & {
     /** whisper has both tracks from now on: Parakeet can't keep up here and whisper can (asr/index.ts) */
     handedOff?: () => boolean
   }
+  /**
+   * Meet Note: the Burmese model (asr/burmese.ts), for tracks in Burmese: picked as the spoken language, or the one a
+   * track is locked on in Multi-language. whisper reads a chunk it fails on, and the track once it failed twice in a row.
+   * None: whisper reads Burmese too.
+   */
+  burmese?: {
+    read: (samples: Float32Array, timeoutMs?: number) => Promise<BurmeseToken[]>
+    /** the Burmese model failed twice in a row on a track, so whisper has the track for the rest of the meeting */
+    onFailed?: (f: { track: Track; error: unknown; never: boolean }) => void
+  }
 }
 
 /** a chunk takes well under its own length to transcribe: 4 times that (at least 30 s) means the server hung */
@@ -209,6 +220,23 @@ export function createParakeetReader(t: Target, o: { signal?: AbortSignal; fetch
     // tokens a second of clear speech where that is known: a chunk is cut at pauses of 1 s, so a slow talker's shorter pauses are in it
     const spoken = (c.clearMs ?? 0) >= GARBAGE_MIN_CLEAR_MS ? c.clearMs! / 1000 : c.samples.length / 16000
     return { lines, text: joinSaid(lines.map((l) => l.text)), said: joinSaid(said), ...garbageSignal(tokens, spoken) }
+  }
+}
+
+/**
+ * Reads a chunk with the Burmese model and makes lines of its syllables: the same shape whisper's lines have (times on
+ * meeting time, phrases as words). Never more than 15 s in one pass, as with Parakeet: the model drops whole stretches
+ * of long audio (burmese/README.md). A partial is the same reading: it takes a fiftieth of the audio's length.
+ */
+export function createBurmeseReader(read: NonNullable<Opts['burmese']>['read']): (c: Chunk) => Promise<{ lines: Line[]; text: string }> {
+  return async (c) => {
+    const tokens: BurmeseToken[] = []
+    for (const pass of parakeetPasses(c.samples)) {
+      const at = pass.offset / 16000
+      for (const t of await read(pass.samples, requestTimeoutMs(pass.samples.length))) tokens.push({ text: t.text, start: at + t.start, end: at + t.end })
+    }
+    const lines = linesOf(c, burmeseSegments(tokens), '')
+    return { lines, text: joinSaid(lines.map((l) => l.text)) }
   }
 }
 
@@ -341,8 +369,42 @@ export function createTranscriber(o: Opts): Transcribe {
     return gaveUp
   }
 
+  const bm = o.burmese
+  const readBurmese = bm && createBurmeseReader(bm.read)
+  /** tracks the Burmese model failed on twice in a row: whisper keeps them; its failures in a row per track */
+  const bmFell: Partial<Record<Track, boolean>> = {}
+  const bmFailures: Partial<Record<Track, number>> = {}
+  let bmAnswered = false
+  /** the Burmese model's reading, or 'failed' (it won't load, crashed, timed out): whisper then reads the chunk */
+  const tryBurmese = async (c: Chunk): Promise<{ lines: Line[]; text: string } | 'failed'> => {
+    try {
+      const r = await readBurmese!(c)
+      bmFailures[c.track] = 0
+      bmAnswered = true
+      return r
+    } catch (error) {
+      o.signal?.throwIfAborted()
+      const n = (bmFailures[c.track] = (bmFailures[c.track] ?? 0) + 1)
+      const last = n >= PARAKEET_FAILURES
+      console.warn(`ASR ${c.track}: the Burmese model failed (${error instanceof Error ? error.message : String(error)}): whisper reads this chunk${last ? ', and the track for the rest of this meeting' : ''}`)
+      if (last && !bmFell[c.track]) {
+        bmFell[c.track] = true
+        try { bm!.onFailed?.({ track: c.track, error, never: !bmAnswered }) } catch (e) { console.error('telling that the Burmese model failed did not work', e) }
+      }
+      return 'failed'
+    }
+  }
+
   const read: Transcribe = async (c, opt) => {
     const forced = o.language?.()
+    // Burmese, picked or locked on: the Burmese model reads it, whisper only where it fails
+    if (readBurmese && !bmFell[c.track] && isBurmese(forced ?? locked[c.track])) {
+      const r = await tryBurmese(c)
+      if (r !== 'failed') {
+        if (!opt?.partial && r.text.trim()) o.onLanguage?.(c.track, 'burmese', r.text.length, true)
+        return r.lines
+      }
+    }
     if (forced) {
       if (route(c.track, forced) === 'parakeet') {
         const p = opt?.partial ? await tryParakeet(c, opt) : await viaParakeet(c, forced)

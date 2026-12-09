@@ -45,3 +45,11 @@ it("sherpa-onnx's addon and libraries are kept outside app.asar, with only the W
   // signing covers the addon and its DLLs (Code Integrity blocks unsigned ones)
   expect(config).toContain('signExts: [".dll", ".node"]')
 })
+
+it('Meet Note: bundles the Burmese model, and onnxruntime outside app.asar with only its Windows x64 build', () => {
+  expect(config).toContain('  - from: resources/burmese\n    to: burmese')
+  const unpack = config.match(/^asarUnpack:\n((?:  .*\n)*)/m)?.[1] ?? ''
+  expect(unpack).toContain('"**/node_modules/onnxruntime-node/**"')
+  expect(config).toContain('"!**/node_modules/onnxruntime-node/bin/napi-v*/{linux,darwin}/**"')
+  expect(config).toContain('"!**/node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**"')
+})

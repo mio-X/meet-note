@@ -21,6 +21,7 @@
     "libsodium-wrappers-sumo": "0.8.4",
     "ml-matrix": "6.15.1",
     "node-llama-cpp": "3.22.1",
+    "onnxruntime-node": "1.31.1",
     "sherpa-onnx-node": "2.0.1"
   },
   "devDependencies": {

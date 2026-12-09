@@ -28,7 +28,7 @@ import { isAppRoute } from '../shared/routes'
 import { resumesNote } from '../shared/agendaNote'
 import { relaunchOptions, stripAppImageEnv } from './relaunch'
 import { capabilities, micListHelper, platformOf, supportedKinds } from '../shared/platform'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, protocol, safeStorage, screen, session, shell, utilityProcess } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { basename, join } from 'node:path'
@@ -75,6 +75,7 @@ import { isId, text, rewriteNote } from './ipcArgs'
 import { hookMics } from './mics'
 import { activeCapture, audioHelperPath, hookCapture, joinParts, onCaptureStart, onRecordingEvent, prepareAppend, recordingFinished, recordingPaused, recordingSettled, rejoinInterrupted, setMicMuted, setRecordingPaused, settleRecording, tell, type WarnCode } from './capture'
 import { createWidget } from './widget'
+import { burmeseModelDir, createBurmeseRecognizer, type BurmeseRecognizer } from './asr/burmeseProcess'
 import { liveSilentMs, hookTranscription, transcribing, transcribeRecorded, onWhisperGpuOff, meetingLanguage, settleTranscription, speechLocaleFor, spokenChanged, transcriptionBacklogMs, stopTranscriptionServer, releaseIdleSpeech, transcriptFinished, transcriptOpen, transcriptPartials, readDictation, warmDictation } from './asr'
 import { hookCallNames, type Watch } from './callNames'
 import { helperWatch, killAllWatches } from './callNames/watch'
@@ -894,6 +895,8 @@ app.whenReady().then(() => {
     meetingDir: (id) => join(userDataDir(), 'meetings', id),
     // English only (the default) or Multi-language, read on each chunk so the footer's picker counts at once
     spoken: () => spokenSetting(loadSettings(settingsFile)),
+    // Meet Note: the Burmese model for Burmese tracks, where the build bundled it (whisper reads Burmese otherwise)
+    burmese: () => isFake() ? undefined : burmeseRecognizer(),
     // Apple's on-device speech for the live words (macOS 26, Apple Silicon); fake mode has a stand-in when a test asks
     speech: {
       host: { platform: process.platform, arch: process.arch, osRelease: isFake() ? (process.env.YOGURT_FAKE_SPEECH === '1' ? '25.4.0' : '24.0.0') : os.release() }, binary: audioHelperPath(),
@@ -1675,3 +1678,15 @@ app.whenReady().then(() => {
 // The listener must stay (without one Electron quits by itself). Quitting here on Windows ended a Yogurt started at
 // login: its main window never opened, so clicking "Take notes" on the call card closed its only window and quit.
 app.on('window-all-closed', () => {})
+
+/** Meet Note: one Burmese model process for the app (it starts on the first Burmese chunk), or none when not bundled */
+let burmeseMade: BurmeseRecognizer | null | undefined
+function burmeseRecognizer(): BurmeseRecognizer | undefined {
+  if (burmeseMade !== undefined) return burmeseMade ?? undefined
+  const dir = burmeseModelDir()
+  if (!dir) { console.warn('ASR: the Burmese model is not in this build: whisper reads Burmese'); burmeseMade = null; return undefined }
+  try {
+    burmeseMade = createBurmeseRecognizer({ workerPath: join(__dirname, 'burmese.js'), modelDir: dir, fork: (path, args) => utilityProcess.fork(path, args, { serviceName: 'Meet Note Burmese speech' }) })
+  } catch (e) { console.error('ASR: the Burmese model could not be set up', e); burmeseMade = null }
+  return burmeseMade ?? undefined
+}

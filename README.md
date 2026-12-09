@@ -10,6 +10,14 @@ Meet Note is a Windows-only version of [Yogurt](https://github.com/FrigadeHQ/yog
 - **Burmese transcription (in progress).** Burmese speech will be transcribed by [freococo/myanmar_asr](https://huggingface.co/freococo/myanmar_asr) (Apache 2.0). whisper.cpp stays as the backup for other languages.
 - **Its own profile.** Meet Note keeps its data in `%APPDATA%\Meet Note`, separate from an installed Yogurt.
 
+## Models
+
+Burmese is transcribed by freococo/myanmar_asr (Apache 2.0) through ONNX Runtime. Other languages use Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0) for the 25 languages it covers and Whisper for the rest, both through whisper.cpp; Whisper also reads Burmese when the Burmese model fails. After a meeting, the other side's speakers are told apart by voice with TitaNet Large (NVIDIA, CC BY 4.0) through sherpa-onnx and ONNX Runtime. Summaries and answers use a local open-weight model run through llama.cpp.
+
+## Using Burmese
+
+Pick **Burmese** as the spoken language (the note's footer, or Settings → Language). Every chunk is then read by the Burmese model. In Multi-language, a track Whisper hears as Burmese moves to the Burmese model once it is sure.
+
 ## Build
 
 You need Node.js 24, pnpm 10.7.0, CMake, Rust, the Vulkan SDK and the Visual Studio C++ Build Tools.

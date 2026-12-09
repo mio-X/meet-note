@@ -17,6 +17,7 @@ e2e/zz-*
 app/resources/bin/
 app/resources/vad/
 app/resources/dict/
+app/resources/burmese/
 
 # whisper.cpp clone and build (scripts/native.sh)
 app/native/.whisper-build/
