@@ -1,0 +1,23 @@
+# Burmese ASR (freococo/myanmar_asr): fetch the model and print its code and config so the ONNX export can be written
+name: Burmese model
+on:
+  push:
+    branches: [burmese-asr]
+    paths: ['burmese/**', '.github/workflows/burmese-model.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Fetch the model
+        run: |
+          pip install -q huggingface_hub
+          python -c "from huggingface_hub import snapshot_download; print(snapshot_download('freococo/myanmar_asr', local_dir='hf'))"
+          ls -laR hf | head -50
+      - name: Show its code and config
+        run: |
+          for f in config.json preprocessor_config.json requirements.txt cmvn.json model.py transcribe.py; do echo "===== $f"; cat "hf/$f"; echo; done
+          echo "===== vocab.json (head)"; head -c 1500 hf/vocab.json
