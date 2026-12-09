@@ -1,8 +1,8 @@
 """Check the ONNX export against the original PyTorch transcribe.py on real Burmese audio.
 
 Usage: python check_onnx.py HF_DIR OUT_DIR AUDIO...
-Prints, per clip: the PyTorch text, the ONNX text (fp32 and int8), whether they match, and the syllable error
-rate of each ONNX version against PyTorch, plus speed (realtime factor) on this CPU. Fails if fp32 doesn't match.
+Prints, per clip: the PyTorch text, the ONNX text, whether they match, and the syllable error
+rate of ONNX against PyTorch, plus speed (realtime factor) on this CPU. Fails if fp32 doesn't match.
 """
 import json
 import sys
@@ -41,11 +41,11 @@ def edit(a, b):
 
 ref = BurmeseASR(model_dir=HF, device="cpu")
 opts = ort.SessionOptions()
-sessions = {name: ort.InferenceSession(str(OUT / f), opts, providers=["CPUExecutionProvider"])
-            for name, f in [("fp32", "myanmar_asr.onnx"), ("int8", "myanmar_asr.int8.onnx")]}
+# int8 (dynamic quantization) was tried and lost 16-100% of syllables, so only fp32 ships
+sessions = {"fp32": ort.InferenceSession(str(OUT / "myanmar_asr.onnx"), opts, providers=["CPUExecutionProvider"])}
 
 failed = False
-totals = {"fp32": [0.0, 0.0], "int8": [0.0, 0.0]}
+totals = {"fp32": [0.0, 0.0]}
 for clip in sys.argv[3:]:
     wav = load_audio(clip).astype(np.float32)
     secs = len(wav) / 16000

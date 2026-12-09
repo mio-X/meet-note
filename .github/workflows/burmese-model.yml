@@ -8,9 +8,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: burmese-model
 env:
-  # the model's revision on Hugging Face, so every export is of the same weights
-  MODEL_REVISION: main
+  # the model's commit on Hugging Face (2026-12-09), so every export is of the same weights
+  MODEL_REVISION: e40d48e354f6ee1b8e15e4fc513cfba7d624e80a
 jobs:
   export:
     runs-on: ubuntu-latest
@@ -70,3 +72,24 @@ jobs:
           path: onnx/
           if-no-files-found: error
           retention-days: 30
+  # The app's build bundles these files (app/scripts/burmese-model.mjs, pinned by sha256): they are kept on a release
+  # of this repository. A release that is already there is left alone, so the pinned files never change under the build.
+  publish:
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: burmese-model-v1
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: myanmar-asr-onnx
+          path: onnx
+      - name: Release the model files (once)
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG is already released: left as it is"; exit 0; fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Burmese speech model (ONNX)" \
+            --notes "freococo/myanmar_asr (Apache 2.0) exported to ONNX by burmese/export_onnx.py. Bundled into Meet Note by app/scripts/burmese-model.mjs." \
+            onnx/myanmar_asr.onnx onnx/tokens.json onnx/SHA256SUMS

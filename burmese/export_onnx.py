@@ -94,12 +94,6 @@ def main():
         )
     print(f"wrote {path} ({path.stat().st_size / 1e6:.1f} MB)")
 
-    from onnxruntime.quantization import QuantType, quantize_dynamic
-    q = OUT / "myanmar_asr.int8.onnx"
-    # MatMul only: onnxruntime has no CPU ConvInteger, and the front end stays exact
-    quantize_dynamic(str(path), str(q), weight_type=QuantType.QInt8, op_types_to_quantize=["MatMul", "Gemm"])
-    print(f"wrote {q} ({q.stat().st_size / 1e6:.1f} MB)")
-
     # the vocabulary as a plain list, index = token id
     vocab = json.loads((HF / "vocab.json").read_text(encoding="utf-8"))
     tokens = [""] * len(vocab)
