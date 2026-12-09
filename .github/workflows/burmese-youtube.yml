@@ -1,0 +1,55 @@
+# Meet Note: the Burmese model on real Burmese meeting audio from YouTube (step 4 of the plan), next to whisper.
+# By hand: give one or more YouTube links (or yt-dlp searches like "ytsearch2:...") and how much of each to read.
+name: Burmese YouTube test
+on:
+  workflow_dispatch:
+    inputs:
+      videos:
+        description: YouTube links or yt-dlp searches, separated by spaces
+        default: 'ytsearch3:မြန်မာ ဆွေးနွေးပွဲ အစည်းအဝေး'
+      minutes:
+        description: How many minutes of each to read
+        default: '4'
+      skip:
+        description: Seconds to skip at the start of each (intros, music)
+        default: '120'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q yt-dlp onnxruntime==1.23.2 numpy faster-whisper
+      - name: The Burmese model (burmese-model-v1 release)
+        run: gh release download burmese-model-v1 -R "$GITHUB_REPOSITORY" -D model -p 'myanmar_asr.onnx' -p 'tokens.json'
+      - name: Download the audio
+        env:
+          VIDEOS: ${{ inputs.videos }}
+          MINUTES: ${{ inputs.minutes }}
+          SKIP: ${{ inputs.skip }}
+        run: |
+          mkdir -p audio
+          end=$(( SKIP + MINUTES * 60 ))
+          # one argument per link or search, as typed
+          eval "set -- $VIDEOS"
+          for v in "$@"; do
+            yt-dlp -q --no-playlist -f 'bestaudio' -x --audio-format wav --postprocessor-args "ffmpeg:-ar 16000 -ac 1" \
+              --download-sections "*${SKIP}-${end}" -o 'audio/%(title).60s [%(id)s].%(ext)s' \
+              --print after_move:'%(title)s | https://youtu.be/%(id)s | %(duration_string)s' "$v" || echo "::warning::could not download $v"
+          done
+          ls -la audio
+          [ -n "$(ls audio)" ]
+      - name: Read it
+        run: |
+          set -o pipefail
+          { echo "# Burmese model vs whisper on YouTube audio"; python burmese/youtube_test.py model audio/*.wav --whisper; } | tee -a "$GITHUB_STEP_SUMMARY"
