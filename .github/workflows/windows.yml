@@ -1,0 +1,82 @@
+# Meet Note: typecheck, unit tests and the Windows installer, on every push to main, every pull request, or by hand.
+# The installer is uploaded as the run's artifact (unsigned; marked as a preview, so it never looks for updates).
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VULKAN_SDK_VERSION: 1.4.341.1
+  VULKAN_SDK_SHA256_WINDOWS: bcf2d75aa9556889ab974858666e20b3655b6055a0db704ccb47279ff33b5bfe
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Rust build cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            app/native/*/target
+          key: helpers-build-windows-${{ hashFiles('app/native/*/Cargo.lock', 'app/native/*/rust-toolchain.toml') }}
+      - name: Vulkan SDK (cached)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/vulkansdk-dl
+          key: vulkansdk-Windows-${{ env.VULKAN_SDK_VERSION }}
+      - name: Vulkan SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/vulkansdk-dl" && cd "$RUNNER_TEMP/vulkansdk-dl"
+          v=$VULKAN_SDK_VERSION; f=vulkansdk-windows-X64-$v.exe
+          [ -f "$f" ] || curl -sSfL --retry 3 -o "$f" "https://sdk.lunarg.com/sdk/download/$v/windows/$f"
+          echo "$VULKAN_SDK_SHA256_WINDOWS  $f" | sha256sum -c -
+          ./"$f" --root "C:\\VulkanSDK\\$v" --accept-licenses --default-answer --confirm-command install
+          echo "VULKAN_SDK=C:\\VulkanSDK\\$v" >> "$GITHUB_ENV"
+          echo "C:\\VulkanSDK\\$v\\Bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm -C app typecheck
+      - name: Unit tests
+        run: pnpm -C app test
+      - name: Build (helpers, whisper-server, app)
+        run: pnpm -C app build
+      - name: Package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          cd app
+          pnpm exec electron-builder --win --publish never -c.extraMetadata.yogurtPreview=true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: meet-note-windows
+          path: app/dist/MeetNote-windows-*.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Check the app
+        timeout-minutes: 5
+        run: |
+          node app/scripts/asar-check.mjs app/dist/win-unpacked/resources/app.asar
+          cd app
+          pnpm exec electron scripts/engine-smoke.cjs dist/win-unpacked/resources/app.asar

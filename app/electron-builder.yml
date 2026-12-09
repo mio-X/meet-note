@@ -1,0 +1,72 @@
+# Meet Note: a Windows-only build of Yogurt (github.com/FrigadeHQ/yogurt, MIT) with Burmese speech recognition.
+appId: com.mio-x.meetnote
+productName: Meet Note
+copyright: Copyright © 2026 Frigade; Meet Note changes © 2026 Mio
+# GitHub Releases on the Meet Note repository; installed copies update from latest.yml (src/main/updates.ts).
+publish:
+  provider: github
+  owner: mio-X
+  repo: meet-note
+  releaseType: release
+extraMetadata:
+  name: meet-note
+directories:
+  # dist/ only: with another output folder electron-builder packs the whole project
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  # this Windows build only needs the x64 Windows engine binaries
+  - "!**/node_modules/@node-llama-cpp/{linux,mac,win-arm64}*/**"
+  - "!**/node_modules/node-llama-cpp/bins/{linux,mac,win-arm64}*/**"
+  - "!**/node_modules/sherpa-onnx-{linux,darwin,win-arm64,win-ia32}*/**"
+extraResources:
+  # the helpers (scripts/native.mjs): the Rust recorder, system helper and AI apps relay, and whisper-server and parakeet-server
+  - from: resources/bin
+    to: bin
+  # Silero VAD for whisper-server (whisper-build.mjs fetches it, checked against its sha256)
+  - from: resources/vad
+    to: vad
+  # licenses of things bundled or downloaded
+  - from: resources/licenses
+    to: licenses
+  # the speed check's clip (src/main/asr/speedCheck.ts)
+  - { from: resources/speed, to: speed }
+  # the word list for lowercase respelling (scripts/native.mjs)
+  - { from: resources/dict, to: dict }
+  # the tray's colour icons (tray.ts; @2x next to them)
+  - { from: resources, to: ., filter: ["tray-color*.png", "tray-recording*.png"] }
+# Electron's switches a shipped app doesn't need, off so nobody can run it as plain Node or attach a debugger to it
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+afterPack: scripts/after-pack.cjs
+asarUnpack:
+  # the notes model's engine loads native binaries; they can't run from inside the asar archive
+  - "**/node_modules/node-llama-cpp/**"
+  - "**/node_modules/@node-llama-cpp/**"
+  # sherpa-onnx's addon and its onnxruntime libraries load from disk too
+  - "**/node_modules/sherpa-onnx-node/**"
+  - "**/node_modules/sherpa-onnx-*/**"
+win:
+  artifactName: MeetNote-windows-${arch}.${ext}
+  # sign the DLLs and native modules too when signing is set up: with Windows Code Integrity on, an unsigned
+  # whisper.dll or ggml.dll is blocked from loading
+  signExts: [".dll", ".node"]
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+nsis:
+  # an installer with pages: where Meet Note goes, then where its AI models go (build/installer.nsh). Per user, no admin prompt.
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: false
+  include: build/installer.nsh
+  perMachine: false
+  # never true: uninstalling would delete every meeting, transcript and recording with the models
+  deleteAppDataOnUninstall: false
