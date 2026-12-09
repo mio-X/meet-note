@@ -1,4 +1,4 @@
-"""Read Burmese meeting audio (from YouTube) with the Burmese model as Meet Note does, and with whisper for comparison.
+"""Read Burmese meeting audio (YouTube recordings, any format ffmpeg reads) with the Burmese model as Meet Note does, and with whisper for comparison.
 
 Usage: python youtube_test.py MODEL_DIR AUDIO...
 Each file is cut into chunks of at most 15 s at its quietest moments (like the app's chunker), read by the ONNX model,
