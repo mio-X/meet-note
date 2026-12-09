@@ -5,6 +5,8 @@ name: Windows build
 on:
   push:
     branches: [main]
+    # the Burmese model's own export and tests don't change the app
+    paths-ignore: ['burmese/**', '.github/workflows/burmese-*.yml']
   pull_request:
   workflow_dispatch:
 
