@@ -5,16 +5,22 @@ import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { SpeechModelResult, SpeechModelRow } from '../shared/speechModels'
 import type { BurmeseVariant } from './asr/burmeseProcess'
+import { unpackPortable } from './zip'
 
 /**
  * Meet Note: the Burmese speech models, downloaded on request (Settings → Models) into their own folder, each file
  * checked against its sha256. Nothing ships in the installer.
  */
-export type SpeechFile = { name: string; url: string; sha256: string; bytes: number }
+/** unzip: a zip unpacked into the model's folder once checked (the zip goes); the file named must be there after */
+export type SpeechFile = { name: string; url: string; sha256: string; bytes: number; unzip?: string }
 export type SpeechModel = { id: string; variant: BurmeseVariant; name: string; purpose: string; files: SpeechFile[] }
 
 /** where the converted models are published: this repository's releases (burmese/export_onnx.py made them; .github/workflows/burmese-model.yml) */
 export const MODEL_BASE = 'https://github.com/mio-X/meet-note/releases/download'
+/** Raj from Hugging Face, pinned to a revision; llama.cpp's llama-server to run it from this repository's raj-runtime-v1 release (.github/workflows/burmese-raj-runtime.yml) */
+const RAJ_BASE = 'https://huggingface.co/aungzaythant/Raj-1.7B/resolve/7dbed379408543ec4b88b6a28f2435422b83c5fe/gguf'
+const RAJ_RUNTIME_SHA256 = '39dbd36e1d5a70ba2dd32b215e01b7b88b3cfe86308b1a166a94762e7cb2b776', RAJ_RUNTIME_BYTES = 25162803
+const RAJ_MODEL_SHA256 = '7888844eb4b5f7a7d6123d07255cf93b6f35671abd2d4da13a557fc125ffd180', RAJ_MMPROJ_SHA256 = '1345a70dda8fc0b4d7984961d6c5ad868d7d47cf91d3f7f963b30f218fbf16ba'
 const TOKENS = { name: 'tokens.json', sha256: '515e83f71ce55ec8a02cfbfbff53902131e958db60c443fa459227f0c0801253', bytes: 41569 }
 export const SPEECH_MODELS: SpeechModel[] = [
   { id: 'myanmar-asr', variant: 'main', name: 'Myanmar ASR (Burmese)', purpose: 'Transcribes Burmese when Burmese is the spoken language. Recommended.',
@@ -27,6 +33,12 @@ export const SPEECH_MODELS: SpeechModel[] = [
       { name: 'myanmar_asr.onnx', url: `${MODEL_BASE}/burmese-model-openslr80-v1/myanmar_asr.onnx`, sha256: '083607306d0eb0cdb8b08bbd8e4ac9f2a1666ea7fc1a84f53dab439e3f57af03', bytes: 78113646 },
       { ...TOKENS, url: `${MODEL_BASE}/burmese-model-openslr80-v1/tokens.json` },
     ] },
+  { id: 'raj-1.7b', variant: 'raj', name: 'Raj 1.7B (Burmese and English)', purpose: 'aungzaythant/Raj-1.7B: punctuation, numbers as digits, English words in English. Slow: for Re-transcribe after a meeting, not live.',
+    files: [
+      { name: 'raj-runtime-windows-x64.zip', url: `${MODEL_BASE}/raj-runtime-v1/raj-runtime-windows-x64.zip`, sha256: RAJ_RUNTIME_SHA256, bytes: RAJ_RUNTIME_BYTES, unzip: 'raj-runtime/llama-server.exe' },
+      { name: 'Raj-1.7B-Q8_0.gguf', url: `${RAJ_BASE}/Raj-1.7B-Q8_0.gguf`, sha256: RAJ_MODEL_SHA256, bytes: 1834422144 },
+      { name: 'mmproj-Raj-1.7B-Q8_0.gguf', url: `${RAJ_BASE}/mmproj-Raj-1.7B-Q8_0.gguf`, sha256: RAJ_MMPROJ_SHA256, bytes: 348336480 },
+    ] },
 ]
 
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>
@@ -37,10 +49,11 @@ export function createSpeechModels(o: { root: string; models?: SpeechModel[]; fe
   const jobs = new Map<string, { got: number; total: number; abort: AbortController }>()
   const errors = new Map<string, string>()
   const dirOf = (m: SpeechModel) => join(o.root, m.id)
-  const ready = (m: SpeechModel) => m.files.every((f) => {
+  const ok = (m: SpeechModel, f: SpeechFile) => {
     const p = join(dirOf(m), f.name)
-    try { return existsSync(p) && readFileSync(`${p}.ok`, 'utf8') === f.sha256 } catch { return false }
-  })
+    try { return existsSync(f.unzip ? join(dirOf(m), f.unzip) : p) && readFileSync(`${p}.ok`, 'utf8') === f.sha256 } catch { return false }
+  }
+  const ready = (m: SpeechModel) => m.files.every((f) => ok(m, f))
   const find = (id: unknown) => MODELS.find((m) => m.id === id)
 
   async function download(m: SpeechModel) {
@@ -50,7 +63,7 @@ export function createSpeechModels(o: { root: string; models?: SpeechModel[]; fe
       mkdirSync(dirOf(m), { recursive: true })
       for (const f of m.files) {
         const path = join(dirOf(m), f.name)
-        if (existsSync(path) && existsSync(`${path}.ok`) && readFileSync(`${path}.ok`, 'utf8') === f.sha256) { job.got += f.bytes; continue }
+        if (ok(m, f)) { job.got += f.bytes; continue }
         const res = await fetchFn(f.url, { signal: job.abort.signal })
         if (!res.ok || !res.body) throw new Error(`${f.name}: the server answered ${res.status}`)
         const hash = createHash('sha256'), part = `${path}.part`
@@ -60,6 +73,11 @@ export function createSpeechModels(o: { root: string; models?: SpeechModel[]; fe
         if (hash.digest('hex') !== f.sha256) { rmSync(part, { force: true }); throw new Error(`${f.name} arrived damaged (checksum)`) }
         rmSync(`${path}.ok`, { force: true })
         renameSync(part, path)
+        if (f.unzip) {
+          rmSync(join(dirOf(m), f.unzip.split('/')[0]), { recursive: true, force: true })
+          await unpackPortable(path, dirOf(m))
+          rmSync(path, { force: true })
+        }
         writeFileSync(`${path}.ok`, f.sha256)
       }
     } catch (e) {
@@ -72,7 +90,7 @@ export function createSpeechModels(o: { root: string; models?: SpeechModel[]; fe
       return MODELS.map((m) => {
         const job = jobs.get(m.id)
         let bytes = 0
-        for (const f of m.files) { try { bytes += statSync(join(dirOf(m), f.name)).size } catch { /* not there */ } }
+        for (const f of m.files) { try { bytes += f.unzip ? f.bytes : statSync(join(dirOf(m), f.name)).size } catch { /* not there */ } }
         const row = { id: m.id, name: m.name, purpose: m.purpose }
         if (job) return { ...row, bytes: job.total, state: 'downloading' as const, fraction: job.total ? Math.min(1, job.got / job.total) : 0 }
         if (ready(m)) return { ...row, bytes, state: 'ready' as const }

@@ -20,7 +20,9 @@ First download **Myanmar ASR** in Settings → Models → Burmese speech models 
 
 Pick **Burmese** as the spoken language (the note's footer, or Settings → Language). Every chunk is then read by the Burmese model. In Multi-language, a track Whisper hears as Burmese moves to the Burmese model once it is sure.
 
-To read a saved recording again with another model, use **Re-transcribe…** beside Clean/Verbatim (or the note's **⋯** menu → **Transcribe again with…**) and pick Myanmar ASR, Myanmar ASR OpenSLR-80 (the same model tuned on Google's OpenSLR-80 read speech), Whisper, or Automatic.
+To read a saved recording again with another model, use **Re-transcribe…** beside Clean/Verbatim (or the note's **⋯** menu → **Transcribe again with…**) and pick Myanmar ASR, Myanmar ASR OpenSLR-80 (the same model tuned on Google's OpenSLR-80 read speech), Raj 1.7B, Whisper, or Automatic.
+
+**Raj 1.7B** ([aungzaythant/Raj-1.7B](https://huggingface.co/aungzaythant/Raj-1.7B), Apache 2.0, built on Qwen3-ASR) is an optional 2.2 GB download in Settings → Models, run by llama.cpp's llama-server (MIT, built by `.github/workflows/burmese-raj-runtime.yml`). It adds punctuation, writes numbers as digits and keeps English words in English, but takes a few times the recording's length without a graphics card, so it is for Re-transcribe only, not live meetings.
 
 **Clean** view in Burmese leaves out lines that are only a yes (ဟုတ်, ဟုတ်ကဲ့, အင်း, အေး…) unless they answer a question, drops filler phrases (အင်း, အဲ, အော်) and phrases said twice in a row, and ends a statement with ။. Verbatim still shows every word.
 

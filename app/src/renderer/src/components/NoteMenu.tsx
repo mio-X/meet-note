@@ -23,6 +23,7 @@ export function summaryAction({ hasSummary, hasContent, recording, busy, downloa
 export const ENGINE_CHOICES: { engine: TranscribeEngine; label: string; detail: string; model?: string }[] = [
   { engine: 'burmese', label: 'Myanmar ASR', detail: 'Burmese, the recommended model', model: 'myanmar-asr' },
   { engine: 'burmese-openslr80', label: 'Myanmar ASR, OpenSLR-80', detail: 'Burmese, tuned on read speech', model: 'myanmar-asr-openslr80' },
+  { engine: 'raj', label: 'Raj 1.7B', detail: 'Burmese and English, with punctuation; slow', model: 'raj-1.7b' },
   { engine: 'whisper', label: 'Whisper', detail: 'Any language, the backup' },
   { engine: 'auto', label: 'Automatic', detail: 'Burmese model for Burmese, whisper for the rest' },
 ]

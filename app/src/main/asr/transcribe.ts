@@ -7,7 +7,7 @@ import { joinSaid, unspaced } from '../../shared/said'
 import { isPromptEcho, isSilenceGuess, isSubtitleCredit, withoutPromptLabel } from './hallucination'
 import { isPhantom, lineLevel } from './phantom'
 import { burmeseSegments, isBurmese, type BurmeseToken } from './burmese'
-import { engineFor, garbageSignal, garbageWatch, GARBAGE_MIN_CLEAR_MS, judgeable, parakeetCovers, parakeetPasses, parakeetSegments, shortAndUnsure, type Engine, type ParakeetToken } from './parakeet'
+import { engineFor, garbageSignal, garbageWatch, GARBAGE_MIN_CLEAR_MS, judgeable, parakeetCovers, parakeetPasses, parakeetSegments, shortAndUnsure, type Engine, type HeardSegment, type ParakeetToken } from './parakeet'
 
 /** What a chunk turns into: lines on meeting time. The meeting and the speaker are added where they are saved. */
 export type Line = Omit<Segment, 'id' | 'meetingId' | 'speaker'> & {
@@ -122,6 +122,8 @@ type Opts = Target & {
    */
   burmese?: {
     read: (samples: Float32Array, timeoutMs?: number) => Promise<BurmeseToken[]>
+    /** Raj: text without timings, read instead of `read` */
+    readText?: (samples: Float32Array, timeoutMs?: number) => Promise<string>
     /** the Burmese model failed twice in a row on a track, so whisper has the track for the rest of the meeting */
     onFailed?: (f: { track: Track; error: unknown; never: boolean }) => void
   }
@@ -236,6 +238,34 @@ export function createBurmeseReader(read: NonNullable<Opts['burmese']>['read']):
       for (const t of await read(pass.samples, requestTimeoutMs(pass.samples.length))) tokens.push({ text: t.text, start: at + t.start, end: at + t.end })
     }
     const lines = linesOf(c, burmeseSegments(tokens), '')
+    return { lines, text: joinSaid(lines.map((l) => l.text)) }
+  }
+}
+
+/**
+ * Meet Note: reads a chunk with Raj, which gives text without timings. Each pass of at most 15 s becomes lines, one a
+ * sentence (cut after ။ ? !), each given a share of the pass's time by its length, and its words likewise. Raj runs
+ * a 1.7B model, so a pass may take several times its length on the processor.
+ */
+export function createTextReader(readText: NonNullable<NonNullable<Opts['burmese']>['readText']>): (c: Chunk) => Promise<{ lines: Line[]; text: string }> {
+  return async (c) => {
+    const segments: HeardSegment[] = []
+    for (const pass of parakeetPasses(c.samples)) {
+      const at = pass.offset / 16000, length = pass.samples.length / 16000
+      const text = (await readText(pass.samples, Math.max(180_000, Math.round((pass.samples.length / 16) * 20)))).trim()
+      if (!text) continue
+      const sentences = text.split(/(?<=[။?!])\s*/).map((x) => x.trim()).filter(Boolean)
+      const total = sentences.reduce((n, x) => n + x.length, 0)
+      let t = at
+      for (const sentence of sentences) {
+        const span = (length * sentence.length) / total, end = t + span
+        const words = sentence.split(/\s+/), chars = words.reduce((n, w) => n + w.length, 0) || 1
+        let w0 = t
+        segments.push({ start: t, end, text: ` ${sentence}`, words: words.map((w) => { const s = w0; w0 += (span * w.length) / chars; return { word: ` ${w}`, start: s, end: w0 } }) })
+        t = end
+      }
+    }
+    const lines = linesOf(c, segments, '')
     return { lines, text: joinSaid(lines.map((l) => l.text)) }
   }
 }
@@ -370,7 +400,7 @@ export function createTranscriber(o: Opts): Transcribe {
   }
 
   const bm = o.burmese
-  const readBurmese = bm && createBurmeseReader(bm.read)
+  const readBurmese = bm && (bm.readText ? createTextReader(bm.readText) : createBurmeseReader(bm.read))
   /** tracks the Burmese model failed on twice in a row: whisper keeps them; its failures in a row per track */
   const bmFell: Partial<Record<Track, boolean>> = {}
   const bmFailures: Partial<Record<Track, number>> = {}

@@ -4,7 +4,7 @@ import { ctcTokens, type BurmeseToken } from './burmese'
 import type { BurmeseAnswer } from './burmeseWorker'
 
 /** the Burmese models the build bundles: the main one, and its fine-tune on OpenSLR-80 (for "Transcribe again with") */
-export type BurmeseVariant = 'main' | 'openslr80'
+export type BurmeseVariant = 'main' | 'openslr80' | 'raj'
 
 /** the files the build bundles (scripts/burmese-model.mjs): resources/burmese next to the app's other resources, the OpenSLR-80 one in openslr80/ */
 export function burmeseModelDir(variant: BurmeseVariant = 'main'): string | undefined {
@@ -32,6 +32,8 @@ const LOAD_TIMEOUT_MS = 60_000
 export type BurmeseRecognizer = {
   /** the syllables in 16 kHz mono samples, with seconds into them */
   read(samples: Float32Array, timeoutMs?: number): Promise<BurmeseToken[]>
+  /** Raj (asr/rajProcess.ts) answers with text, no timings: read is then not used */
+  readText?(samples: Float32Array, timeoutMs?: number): Promise<string>
   /** the process is let go (after the last meeting, and on quit); the next read starts it again */
   stop(): void
 }
