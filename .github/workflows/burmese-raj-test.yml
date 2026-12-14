@@ -17,10 +17,11 @@ jobs:
       - name: ffmpeg
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
       - name: llama.cpp (latest release, Linux x64)
-        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          url=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq '[.assets[]|select(.name|test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))][0].browser_download_url')
-          echo "$url"; mkdir llama && cd llama && curl -sSL "$url" -o pkg
+          curl -sSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest -o rel.json
+          jq -r '.tag_name, (.assets[].name)' rel.json | head -60
+          url=$(jq -r '[.assets[]|select(.name|test("ubuntu") and test("x64") and (test("vulkan|rocm|cuda|openvino|sycl|s390|arm")|not))][0].browser_download_url' rel.json)
+          echo "using $url"; mkdir llama && cd llama && curl -sSL "$url" -o pkg
           case "$url" in *.zip) unzip -q pkg ;; *) tar xzf pkg ;; esac
           bin=$(dirname "$(find "$PWD" -name llama-mtmd-cli -type f | head -1)"); echo "BIN=$bin" >> $GITHUB_ENV; ls "$bin" | head -50
       - name: model
