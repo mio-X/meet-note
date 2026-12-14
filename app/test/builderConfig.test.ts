@@ -46,8 +46,8 @@ it("sherpa-onnx's addon and libraries are kept outside app.asar, with only the W
   expect(config).toContain('signExts: [".dll", ".node"]')
 })
 
-it('Meet Note: bundles the Burmese model, and onnxruntime outside app.asar with only its Windows x64 build', () => {
-  expect(config).toContain('  - from: resources/burmese\n    to: burmese')
+it('Meet Note: leaves the Burmese models out (they download from Settings), and onnxruntime outside app.asar with only its Windows x64 build', () => {
+  expect(config).not.toContain('resources/burmese')
   const unpack = config.match(/^asarUnpack:\n((?:  .*\n)*)/m)?.[1] ?? ''
   expect(unpack).toContain('"**/node_modules/onnxruntime-node/**"')
   expect(config).toContain('"!**/node_modules/onnxruntime-node/bin/napi-v*/{linux,darwin}/**"')

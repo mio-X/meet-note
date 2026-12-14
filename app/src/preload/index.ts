@@ -22,6 +22,11 @@ const api: YogurtApi = {
   capabilities: capabilities(platformOf(process.platform, process.env)),
   fake: process.env.YOGURT_FAKE === '1',
   phone: phoneCompanionOn(process.env),
+  speechModels: {
+    list: () => ipcRenderer.invoke('speechModels:list'),
+    download: id => ipcRenderer.invoke('speechModels:download', id),
+    remove: id => ipcRenderer.invoke('speechModels:remove', id),
+  },
   models: {
     list: () => ipcRenderer.invoke('models:list'),
     remove: id => ipcRenderer.invoke('models:remove', id),

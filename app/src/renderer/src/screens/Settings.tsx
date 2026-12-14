@@ -1,5 +1,6 @@
 import { DictationSettings } from '../components/DictationSettings'
 import { MeetingReminderSetting } from '../components/MeetingReminderSetting'
+import { SpeechModelsSettings } from '../components/SpeechModelsSettings'
 import { ModelsSettings } from '../components/ModelsSettings'
 import type { SettingsSection } from '../../../shared/routes'
 import { TRASH_DAYS } from '../../../shared/trash'
@@ -392,6 +393,7 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts }: {
             }} />
           </LoadingContent></div>
           <ModelsSettings />
+          <SpeechModelsSettings />
           <ImportSettings reveal={focus === 'import' && storageReady && !!perms} />
           <Backup onImported={() => { void window.yogurt.settings.get().then(setPrefs) }} />
           <p className="settings-privacy">{t("Meetings you remove stay in the Trash for {count} days, then they're deleted for good.", { count: TRASH_DAYS })}</p>

@@ -1,6 +1,7 @@
 import type { TranscribeEngine } from './transcription'
 import type { MeetingReminders, PreCallState } from './preCall'
 import type { ModelInventory, RemoveModelResult } from './models'
+import type { SpeechModelResult, SpeechModelRow } from './speechModels'
 export type TranscriptionTiming = 'live' | 'after-call' | 'manual'
 export type SummaryTiming = 'after-call' | 'manual'
 import type { CompanionStatus } from './companion'
@@ -47,6 +48,12 @@ export type YogurtApi = {
   fake: boolean
   /** whether to show iPhone pairing in Settings */
   phone: boolean
+  /** Meet Note: Burmese speech models downloaded from Settings → Models */
+  speechModels: {
+    list(): Promise<SpeechModelRow[]>
+    download(id: string): Promise<SpeechModelResult>
+    remove(id: string): Promise<SpeechModelResult>
+  }
   models: {
     list(): Promise<ModelInventory>
     remove(id: string): Promise<RemoveModelResult>

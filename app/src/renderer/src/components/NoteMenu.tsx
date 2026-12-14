@@ -3,6 +3,7 @@ import { usePopoverPresence } from '../motion'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { AudioLines, ChevronRight, Ellipsis, Folder as FolderIcon, Mic, Pencil, RotateCcw, Trash2 } from './Icons'
 import { RegenerateForm } from './RegenerateForm'
+import { useSpeechModels } from './SpeechModelsSettings'
 import { t } from '../../../shared/i18n'
 import type { TranscribeEngine } from '../../../shared/transcription'
 import { RecordingMenuItems, type RecordingMenuActions } from './RecordingMenuItems'
@@ -19,9 +20,9 @@ export function summaryAction({ hasSummary, hasContent, recording, busy, downloa
 }
 
 /** Meet Note: what "Transcribe again with" offers (English only for now: not in the translation tables) */
-export const ENGINE_CHOICES: { engine: TranscribeEngine; label: string; detail: string }[] = [
-  { engine: 'burmese', label: 'Myanmar ASR', detail: 'Burmese, the built-in model' },
-  { engine: 'burmese-openslr80', label: 'Myanmar ASR, OpenSLR-80', detail: 'Burmese, tuned on read speech' },
+export const ENGINE_CHOICES: { engine: TranscribeEngine; label: string; detail: string; model?: string }[] = [
+  { engine: 'burmese', label: 'Myanmar ASR', detail: 'Burmese, the recommended model', model: 'myanmar-asr' },
+  { engine: 'burmese-openslr80', label: 'Myanmar ASR, OpenSLR-80', detail: 'Burmese, tuned on read speech', model: 'myanmar-asr-openslr80' },
   { engine: 'whisper', label: 'Whisper', detail: 'Any language, the backup' },
   { engine: 'auto', label: 'Automatic', detail: 'Burmese model for Burmese, whisper for the rest' },
 ]
@@ -41,6 +42,7 @@ export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcrip
   const presence = usePopoverPresence(rewriteOpen && generation ? 'rewrite' : open)
   const [inFolders, setInFolders] = useState(false)
   const [inEngines, setInEngines] = useState(false)
+  const speech = useSpeechModels()
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -81,9 +83,9 @@ export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcrip
           className="menu-entry absolute end-0 top-full z-30 mt-2 w-max min-w-60 max-w-[calc(100vw-32px)] rounded-xl border border-line bg-float p-1.5 shadow-[var(--shadow)]">
           {inEngines && transcription ? <div data-testid="note-transcribe-with-list">
             <div className="px-3 pt-1.5 pb-1 text-xs text-muted">Transcribe again with</div>
-            {ENGINE_CHOICES.map((c) => <button key={c.engine} role="menuitem" data-testid={`note-transcribe-with-${c.engine}`} onClick={() => run(() => transcription.run(c.engine))} className={row}>
-              <span className="flex flex-col"><span>{c.label}</span><span className="text-xs text-muted">{c.detail}</span></span>
-            </button>)}
+            {ENGINE_CHOICES.map((c) => { const missing = !!c.model && !speech?.some((m) => m.id === c.model && m.state === 'ready'); return <button key={c.engine} role="menuitem" disabled={missing} data-testid={`note-transcribe-with-${c.engine}`} onClick={() => run(() => transcription.run(c.engine))} className={row}>
+              <span className="flex flex-col"><span>{c.label}</span><span className="text-xs text-muted">{missing ? 'Download it first in Settings → Models' : c.detail}</span></span>
+            </button> })}
           </div> : inFolders && folders ? folders(() => { setOpen(false); button.current?.focus() }) : <>
           <RecordingMenuItems actions={recordingActions} close={() => close()} className={row} />
           <button role="menuitem" data-testid="note-rename" onClick={() => run(onRename)} className={row}>

@@ -75,6 +75,7 @@ import { isId, text, rewriteNote } from './ipcArgs'
 import { hookMics } from './mics'
 import { activeCapture, audioHelperPath, hookCapture, joinParts, onCaptureStart, onRecordingEvent, prepareAppend, recordingFinished, recordingPaused, recordingSettled, rejoinInterrupted, setMicMuted, setRecordingPaused, settleRecording, tell, type WarnCode } from './capture'
 import { createWidget } from './widget'
+import { createSpeechModels } from './speechModels'
 import { burmeseModelDir, createBurmeseRecognizer, type BurmeseRecognizer, type BurmeseVariant } from './asr/burmeseProcess'
 import { liveSilentMs, hookTranscription, transcribing, transcribeRecorded, onWhisperGpuOff, meetingLanguage, settleTranscription, speechLocaleFor, spokenChanged, transcriptionBacklogMs, stopTranscriptionServer, releaseIdleSpeech, transcriptFinished, transcriptOpen, transcriptPartials, readDictation, warmDictation } from './asr'
 import { hookCallNames, type Watch } from './callNames'
@@ -895,7 +896,7 @@ app.whenReady().then(() => {
     meetingDir: (id) => join(userDataDir(), 'meetings', id),
     // English only (the default) or Multi-language, read on each chunk so the footer's picker counts at once
     spoken: () => spokenSetting(loadSettings(settingsFile)),
-    // Meet Note: the Burmese model for Burmese tracks, where the build bundled it (whisper reads Burmese otherwise)
+    // Meet Note: the Burmese model for Burmese tracks, once downloaded in Settings → Models (whisper reads Burmese otherwise)
     burmese: (variant) => isFake() ? undefined : burmeseRecognizer(variant),
     // Apple's on-device speech for the live words (macOS 26, Apple Silicon); fake mode has a stand-in when a test asks
     speech: {
@@ -971,17 +972,14 @@ app.whenReady().then(() => {
         inUse: [...modelsInUse(setup.installed(), model.loaded()), ...(voice?.inUse ? [voice.file] : [])], installed: setup.installed(), parakeetOff: !!parakeetOff() }
     },
     ...(isFake() ? { sha256Override: 'FAKE' } : {}),
-    // Meet Note: the Burmese model ships inside the app, so Settings lists it next to the downloaded ones
-    bundled: () => {
-      const dir = burmeseModelDir(), slr = burmeseModelDir('openslr80')
-      // English only for now (not in the translation tables)
-      return [...(dir ? [{ id: 'myanmar-asr', name: 'Myanmar ASR (Burmese)',
-        purpose: 'Transcribes Burmese when Burmese is the spoken language. Built into Meet Note.', files: [join(dir, 'myanmar_asr.onnx'), join(dir, 'tokens.json')] }] : []),
-        ...(slr ? [{ id: 'myanmar-asr-openslr80', name: 'Myanmar ASR, OpenSLR-80 (Burmese)',
-          purpose: 'The same model tuned on Google\'s OpenSLR-80 recordings. Used when you pick it in Transcribe again with. Built into Meet Note.', files: [join(slr, 'myanmar_asr.onnx'), join(slr, 'tokens.json')] }] : [])]
-    },
   })
   ipcMain.handle('models:list', () => modelStorage.list())
+  // Meet Note: the Burmese speech models, downloaded on request
+  speechModels = createSpeechModels({ root: join(userDataDir(), 'speech-models'),
+    release: (variant) => { burmeseMade.get(variant)?.stop(); burmeseMade.delete(variant) } })
+  ipcMain.handle('speechModels:list', () => speechModels!.list())
+  ipcMain.handle('speechModels:download', (event, id: unknown) => event.sender === win?.webContents ? speechModels!.download(id) : 'failed')
+  ipcMain.handle('speechModels:remove', (event, id: unknown) => event.sender === win?.webContents ? speechModels!.remove(id) : 'failed')
   ipcMain.handle('models:remove', (event, id: unknown) => event.sender === win?.webContents ? modelStorage.remove(id) : 'failed')
   ipcMain.handle('setup:remove-upgrade', () => setup.removeUpgrade(remove => queue.enqueue(async () => {
     await model.unload()
@@ -1688,18 +1686,18 @@ app.whenReady().then(() => {
 // login: its main window never opened, so clicking "Take notes" on the call card closed its only window and quit.
 app.on('window-all-closed', () => {})
 
-/** Meet Note: one Burmese model process per model (it starts on the first Burmese chunk), or none when not bundled */
-const burmeseMade = new Map<BurmeseVariant, BurmeseRecognizer | null>()
+/** Meet Note: one Burmese model process per model (it starts on the first Burmese chunk); none until it is downloaded */
+const burmeseMade = new Map<BurmeseVariant, BurmeseRecognizer>()
+let speechModels: ReturnType<typeof createSpeechModels> | undefined
 function burmeseRecognizer(variant: BurmeseVariant = 'main'): BurmeseRecognizer | undefined {
-  if (burmeseMade.has(variant)) return burmeseMade.get(variant) ?? undefined
-  const dir = burmeseModelDir(variant)
-  let made: BurmeseRecognizer | null = null
-  if (!dir) console.warn(`ASR: the Burmese model (${variant}) is not in this build: whisper reads Burmese`)
-  else {
-    try {
-      made = createBurmeseRecognizer({ workerPath: join(__dirname, 'burmese.js'), modelDir: dir, fork: (path, args) => utilityProcess.fork(path, args, { serviceName: 'Meet Note Burmese speech' }) })
-    } catch (e) { console.error(`ASR: the Burmese model (${variant}) could not be set up`, e) }
-  }
-  burmeseMade.set(variant, made)
-  return made ?? undefined
+  const have = burmeseMade.get(variant)
+  if (have) return have
+  // downloaded in Settings → Models; a development build may have it in resources/burmese (scripts/burmese-model.mjs)
+  const dir = speechModels?.dir(variant) ?? burmeseModelDir(variant)
+  if (!dir) { console.warn(`ASR: the Burmese model (${variant}) is not downloaded: whisper reads Burmese`); return undefined }
+  try {
+    const made = createBurmeseRecognizer({ workerPath: join(__dirname, 'burmese.js'), modelDir: dir, fork: (path, args) => utilityProcess.fork(path, args, { serviceName: 'Meet Note Burmese speech' }) })
+    burmeseMade.set(variant, made)
+    return made
+  } catch (e) { console.error(`ASR: the Burmese model (${variant}) could not be set up`, e); return undefined }
 }

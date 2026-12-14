@@ -28,9 +28,6 @@ extraResources:
   # the helpers (scripts/native.mjs): the Rust recorder, system helper and AI apps relay, and whisper-server and parakeet-server
   - from: resources/bin
     to: bin
-  # Meet Note: the Burmese speech model (scripts/burmese-model.mjs fetches it, checked against its sha256)
-  - from: resources/burmese
-    to: burmese
   # Silero VAD for whisper-server (whisper-build.mjs fetches it, checked against its sha256)
   - from: resources/vad
     to: vad

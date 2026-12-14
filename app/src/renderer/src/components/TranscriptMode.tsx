@@ -3,6 +3,7 @@ import { t } from '../../../shared/i18n'
 import { useLanguage } from '../i18n'
 import { isTranscribeEngine, type TranscribeEngine } from '../../../shared/transcription'
 import { ENGINE_CHOICES } from './NoteMenu'
+import { useSpeechModels } from './SpeechModelsSettings'
 
 /** last choice seen, so a transcript opened again draws the right way at once instead of flicking over */
 let remembered = true
@@ -34,11 +35,13 @@ export function TranscriptMode({ clean, onChange }: { clean: boolean; onChange: 
 
 /** Meet Note: "Transcribe again with" in plain sight beside Clean/Verbatim (also in the note's ⋯ menu). English only for now. */
 export function RetranscribeButton({ reason, run }: { reason?: string; run: (engine: TranscribeEngine) => void }) {
+  const speech = useSpeechModels()
   return (
     <select data-testid="transcript-retranscribe" aria-label="Transcribe again with" title={reason ?? 'Transcribe this recording again with another model'} disabled={!!reason}
       className="ghost-btn transcript-retranscribe" value="" onChange={(e) => { const v = e.target.value; e.target.value = ''; if (isTranscribeEngine(v)) run(v) }}>
       <option value="" disabled hidden>Re-transcribe…</option>
-      {ENGINE_CHOICES.map((c) => <option key={c.engine} value={c.engine}>{c.label} ({c.detail})</option>)}
+      {ENGINE_CHOICES.map((c) => { const missing = !!c.model && !speech?.some((m) => m.id === c.model && m.state === 'ready')
+        return <option key={c.engine} value={c.engine} disabled={missing}>{c.label} ({missing ? 'download it in Settings → Models' : c.detail})</option> })}
     </select>
   )
 }
