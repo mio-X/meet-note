@@ -38,7 +38,7 @@ jobs:
             ffmpeg -loglevel error -i "$w" -ar 16000 -ac 1 -f segment -segment_time 25 "chunks/$n/%03d.wav"
             echo "## $n" >> result.md; start=$(date +%s.%N)
             for c in chunks/$n/*.wav; do
-              out=$("$BIN/llama-mtmd-cli" -m "$M" --mmproj "$P" --audio "$c" -p "" -c 8192 -n 512 --temp 0 -t 4 --no-warmup 2>"$c.log" || true)
+              out=$("$BIN/llama-mtmd-cli" -m "$M" --mmproj "$P" --audio "$c" -p "Transcribe the audio." -c 8192 -n 512 --temp 0 -t 4 --no-warmup 2>"$c.log" </dev/null || true)
               [ -z "$out" ] && { echo "--- log $c"; tail -20 "$c.log"; }
               echo "**$(basename "$c" .wav)** $out" | tee -a result.md
             done
