@@ -16,14 +16,14 @@ jobs:
         with: { ref: test-audio, path: audio }
       - name: ffmpeg
         run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
-      - name: llama.cpp (latest release, Linux x64)
+      - name: llama.cpp (built from source, CPU)
         run: |
-          curl -sSL https://api.github.com/repos/ggml-org/llama.cpp/releases/latest -o rel.json
-          jq -r '.tag_name, (.assets[].name)' rel.json | head -60
-          url=$(jq -r '[.assets[]|select(.name|test("ubuntu") and test("x64") and (test("vulkan|rocm|cuda|openvino|sycl|s390|arm")|not))][0].browser_download_url' rel.json)
-          echo "using $url"; mkdir llama && cd llama && curl -sSL "$url" -o pkg
-          case "$url" in *.zip) unzip -q pkg ;; *) tar xzf pkg ;; esac
-          bin=$(dirname "$(find "$PWD" -name llama-mtmd-cli -type f | head -1)"); echo "BIN=$bin" >> $GITHUB_ENV; ls "$bin" | head -50
+          git clone -q --depth 1 https://github.com/ggml-org/llama.cpp llama
+          cd llama && git log -1 --format='llama.cpp %h %cd'
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DGGML_NATIVE=ON > /dev/null
+          cmake --build build -j4 --target llama-mtmd-cli 2>&1 | tail -3 || cmake --build build -j4 2>&1 | tail -3
+          ls build/bin
+          echo "BIN=$PWD/build/bin" >> $GITHUB_ENV
       - name: model
         run: |
           mkdir m
