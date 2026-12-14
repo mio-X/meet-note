@@ -63,7 +63,7 @@ jobs:
         run: |
           ./out/raj-runtime/llama-server.exe -m m/Raj-1.7B-Q8_0.gguf --mmproj m/mmproj-Raj-1.7B-Q8_0.gguf --host 127.0.0.1 --port 8765 -c 8192 -t 4 > server.log 2>&1 &
           for i in $(seq 1 120); do curl -sf http://127.0.0.1:8765/health >/dev/null && break; sleep 2; done
-          python - <<'PY'
+          PYTHONIOENCODING=utf-8 python - <<'PY'
           import base64, json, time, urllib.request
           for path in open('clips.txt').read().split():
               data = base64.b64encode(open(path, 'rb').read()).decode()
