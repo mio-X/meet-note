@@ -1,7 +1,7 @@
 import { PreCallStatus, PreparedRecording, usePreCall } from '../components/PreparedRecording'
 import { InlineError, ReadError } from '../components/InlineError'
 import { TranscriptionControl, transcriptionNotice } from '../components/Transcription'
-import { transcriptionBusy } from '../../../shared/transcription'
+import { transcriptionBusy, type TranscribeEngine } from '../../../shared/transcription'
 import { citationTargetIndex } from '../../../shared/citations'
 import { NoteReadingPane } from '../components/NoteReadingPane'
 import type { LibrarySource } from '../../../shared/types'
@@ -379,7 +379,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   }
   const hasSummary = !!notes.enhanced?.trim()
   const transcribing=transcriptionBusy(m.transcriptionState)
-  const runTranscript=async(again=false)=>{if(!await saveAll())return;try{const started=await window.yogurt.transcript.run(id,again);if(started)setPrimary('transcript')}catch{toasts.add({title:t("Yogurt couldn't transcribe this file.")})}}
+  const runTranscript=async(again=false,engine?:TranscribeEngine)=>{if(!await saveAll())return;try{const started=await window.yogurt.transcript.run(id,again,engine);if(started)setPrimary('transcript')}catch{toasts.add({title:t("Yogurt couldn't transcribe this file.")})}}
   const transcriptReason=recording||m.stopSavePending?t('Available after recording'):transcribing||finishingTranscript?t('Transcribing…'):summarizing?t('Summarizing…'):!hasAudio?t('Audio is unavailable.'):undefined
   const generation = summaryAction({ hasSummary, hasContent: hasTranscript || !!notes.mine.trim(), recording, busy: summarizing, downloading: !!(setup?.notesDownloading || setup?.notesError), trashed })
   if(generation&&(transcribing||finishingTranscript))generation.reason=t('Transcribing…')
@@ -405,7 +405,7 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
       </Modal>}
       <div data-testid="note-topbar" className="note-topbar no-drag fixed end-4 top-[10px] z-[60]">
           <NoteMenu key={id} recordingActions={recording && !finishing ? { paused: !!m.paused, busy: pausing, pause: () => { void togglePause() }, stop: stopRecording } : undefined} onResume={resumable && !recent ? () => void resumeRecording() : undefined} resumeDisabled={starting || summaryPending}
-            transcription={{reason:transcriptReason,run:()=>void runTranscript(true)}} generation={generation} hasSummary={hasSummary} edited={notes.edited || editedHere} rewriteOpen={rewriteOpen} setRewriteOpen={setRewriteOpen}
+            transcription={{reason:transcriptReason,run:(engine)=>void runTranscript(true,engine)}} generation={generation} hasSummary={hasSummary} edited={notes.edited || editedHere} rewriteOpen={rewriteOpen} setRewriteOpen={setRewriteOpen}
             onWriteAgain={(note) => { if (!generation || generation.reason) return; pickPrimary('notes'); pick('enhanced'); void writeAgain(note) }} recording={recording} savePending={m.stopSavePending} trashed={trashed} onRename={() => setRenaming(true)} onDelete={() => { void saveAll().then((saved) => { if (!saved) return; if (trashed) setDeleting(true); else void moveToTrash(id, `/note/${id}`) }) }}
             folders={(close) => <FolderPicker testId="note-menu-folders" meetingId={id} onNew={() => { close(); setNamingFolder(true) }} />} />
       </div>

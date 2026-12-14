@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { AudioLines, ChevronRight, Ellipsis, Folder as FolderIcon, Mic, Pencil, RotateCcw, Trash2 } from './Icons'
 import { RegenerateForm } from './RegenerateForm'
 import { t } from '../../../shared/i18n'
+import type { TranscribeEngine } from '../../../shared/transcription'
 import { RecordingMenuItems, type RecordingMenuActions } from './RecordingMenuItems'
 
 /** Only show generation when it can produce a summary; explain temporary waits. */
@@ -17,11 +18,19 @@ export function summaryAction({ hasSummary, hasContent, recording, busy, downloa
   }
 }
 
+/** Meet Note: what "Transcribe again with" offers (English only for now: not in the translation tables) */
+export const ENGINE_CHOICES: { engine: TranscribeEngine; label: string; detail: string }[] = [
+  { engine: 'burmese', label: 'Myanmar ASR', detail: 'Burmese, the built-in model' },
+  { engine: 'burmese-openslr80', label: 'Myanmar ASR, OpenSLR-80', detail: 'Burmese, tuned on read speech' },
+  { engine: 'whisper', label: 'Whisper', detail: 'Any language, the backup' },
+  { engine: 'auto', label: 'Automatic', detail: 'Burmese model for Burmese, whisper for the rest' },
+]
+
 /** The note's actions share one menu and one anchor for folders and generation. */
 export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcription, recording, savePending, onRename, onDelete, folders, trashed, generation, hasSummary, edited, rewriteOpen, setRewriteOpen, onWriteAgain }: {
   recordingActions?: RecordingMenuActions
   onResume?: () => void; resumeDisabled?: boolean
-  transcription?: {reason?:string;run:()=>void}
+  transcription?: {reason?:string;run:(engine?:TranscribeEngine)=>void}
   recording: boolean; savePending?: boolean; onRename: () => void; onDelete: () => void; folders?: (close: () => void) => ReactNode
   /** in the Trash already: Delete is for good */
   trashed?: boolean
@@ -31,6 +40,7 @@ export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcrip
   const [open, setOpen] = useState<false | 'pointer' | 'keyboard'>(false)
   const presence = usePopoverPresence(rewriteOpen && generation ? 'rewrite' : open)
   const [inFolders, setInFolders] = useState(false)
+  const [inEngines, setInEngines] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
 
@@ -38,7 +48,7 @@ export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcrip
   useEffect(() => { if (!generation) setRewriteOpen(false) }, [!!generation])
   useEffect(() => {
     if (rewriteOpen) root.current?.querySelector('input')?.focus({ preventScroll: true })
-    if (!open && !rewriteOpen) { if (!presence.value) setInFolders(false); return }
+    if (!open && !rewriteOpen) { if (!presence.value) { setInFolders(false); setInEngines(false) }; return }
     if (!rewriteOpen) root.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)')?.focus()
     const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) close(false) }
     document.addEventListener('mousedown', away)
@@ -69,7 +79,12 @@ export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcrip
       ) : presence.value && (
         <div key="menu" data-testid="note-menu" {...presence.props} role="menu" data-anchor="end" aria-label={t('More')} onKeyDown={onKey}
           className="menu-entry absolute end-0 top-full z-30 mt-2 w-max min-w-60 max-w-[calc(100vw-32px)] rounded-xl border border-line bg-float p-1.5 shadow-[var(--shadow)]">
-          {inFolders && folders ? folders(() => { setOpen(false); button.current?.focus() }) : <>
+          {inEngines && transcription ? <div data-testid="note-transcribe-with-list">
+            <div className="px-3 pt-1.5 pb-1 text-xs text-muted">Transcribe again with</div>
+            {ENGINE_CHOICES.map((c) => <button key={c.engine} role="menuitem" data-testid={`note-transcribe-with-${c.engine}`} onClick={() => run(() => transcription.run(c.engine))} className={row}>
+              <span className="flex flex-col"><span>{c.label}</span><span className="text-xs text-muted">{c.detail}</span></span>
+            </button>)}
+          </div> : inFolders && folders ? folders(() => { setOpen(false); button.current?.focus() }) : <>
           <RecordingMenuItems actions={recordingActions} close={() => close()} className={row} />
           <button role="menuitem" data-testid="note-rename" onClick={() => run(onRename)} className={row}>
             <Pencil size={15} aria-hidden="true" className="text-muted" />{t('Rename')}
@@ -85,6 +100,10 @@ export function NoteMenu({ recordingActions, onResume, resumeDisabled, transcrip
             <Mic size={15} aria-hidden="true" className="text-muted" />{t('Resume recording')}
           </button>}
           {transcription&&<Tooltip.Root disabled={!transcription.reason}><Tooltip.Trigger delay={180} closeOnClick={false} role="menuitem" data-testid="note-transcribe-again" aria-disabled={!!transcription.reason} aria-description={transcription.reason} onClick={()=>{if(!transcription.reason)run(transcription.run)}} className={`${row} whitespace-nowrap aria-disabled:opacity-50 aria-disabled:hover:bg-transparent`}><AudioLines size={15} className="text-muted" aria-hidden="true"/>{t('Transcribe again')}</Tooltip.Trigger><Tooltip.Portal><Tooltip.Positioner side="left" sideOffset={6} className="z-[80]"><Tooltip.Popup role="tooltip" className="rounded-md border border-line bg-float px-2 py-1 text-xs text-ink shadow-[var(--shadow)]">{transcription.reason}</Tooltip.Popup></Tooltip.Positioner></Tooltip.Portal></Tooltip.Root>}
+          {transcription&&<button role="menuitem" data-testid="note-transcribe-with" aria-haspopup="menu" disabled={!!transcription.reason} title={transcription.reason} onClick={()=>{
+            setInEngines(true)
+            requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-testid="note-transcribe-with-list"] [role="menuitem"]')?.focus())
+          }} className={row}><AudioLines size={15} className="text-muted" aria-hidden="true"/><span className="flex-1 whitespace-nowrap">Transcribe again with…</span><ChevronRight size={14} aria-hidden="true" className="text-muted rtl:-scale-x-100" /></button>}
           {generation && <Tooltip.Root disabled={!generation.reason}><Tooltip.Trigger delay={180} closeOnClick={false} role="menuitem" data-testid="note-write-again" aria-disabled={!!generation.reason}
             aria-description={generation.reason}
             onClick={() => { if (generation.reason) return; setOpen(false); setRewriteOpen(true) }}

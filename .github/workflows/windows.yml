@@ -69,7 +69,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: pnpm -C app build
       - name: The Burmese model runs here
-        run: node app/scripts/burmese-smoke.mjs
+        run: node app/scripts/burmese-smoke.mjs && node app/scripts/burmese-smoke.mjs app/resources/burmese/openslr80
       - name: Package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

@@ -3,12 +3,16 @@ import { join } from 'node:path'
 import { ctcTokens, type BurmeseToken } from './burmese'
 import type { BurmeseAnswer } from './burmeseWorker'
 
-/** the files the build bundles (scripts/burmese-model.mjs): resources/burmese next to the app's other resources */
-export function burmeseModelDir(): string | undefined {
+/** the Burmese models the build bundles: the main one, and its fine-tune on OpenSLR-80 (for "Transcribe again with") */
+export type BurmeseVariant = 'main' | 'openslr80'
+
+/** the files the build bundles (scripts/burmese-model.mjs): resources/burmese next to the app's other resources, the OpenSLR-80 one in openslr80/ */
+export function burmeseModelDir(variant: BurmeseVariant = 'main'): string | undefined {
+  const sub = variant === 'main' ? [] : [variant]
   const candidates = [
-    process.resourcesPath && join(process.resourcesPath, 'burmese'),
-    join(__dirname, '../../resources/burmese'),
-    join(__dirname, '../../../resources/burmese'),
+    process.resourcesPath && join(process.resourcesPath, 'burmese', ...sub),
+    join(__dirname, '../../resources/burmese', ...sub),
+    join(__dirname, '../../../resources/burmese', ...sub),
   ].filter((x): x is string => !!x)
   return candidates.find((d) => existsSync(join(d, 'myanmar_asr.onnx')) && existsSync(join(d, 'tokens.json')))
 }

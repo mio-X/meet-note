@@ -1,11 +1,12 @@
 /**
  * Clean read: the transcript without the clutter of speech (um, uh, "I I think", the other side's "mm-hmm" cutting a
- * sentence in two), for reading only. What is saved stays word for word; Verbatim shows it. Kept free of imports, so it
+ * sentence in two), for reading only. What is saved stays word for word; Verbatim shows it. Kept free of outside imports, so it
  * is pure and runs anywhere.
  *
  * It is careful on purpose: a word goes only when it is a filler or the same word said again straight after. Numbers,
  * names, negations and quoted text are never touched, and anything that could be grammar ("that that", "had had") stays.
  */
+import { asksBurmese, cleanBurmeseLine, isBurmeseBackchannel, isBurmeseText } from './cleanBurmese'
 
 /** sounds that are only thinking aloud */
 const FILLERS = new Set(['um', 'umm', 'uhm', 'uh', 'uhh', 'erm', 'er', 'hmm', 'hm', 'hmmm', 'mm', 'mmm'])
@@ -150,6 +151,7 @@ function collapseRepeats(tokens: Token[], english: boolean): Token[] {
 
 /** One line read clean: fillers out (English only), stutters said once. Empty when it was all filler. */
 export function cleanLine(text: string, english: boolean): string {
+  if (isBurmeseText(text)) return cleanBurmeseLine(text)
   const tokens = tokenize(text)
   if (!tokens.length) return text
   const out = collapseRepeats(english ? dropFillers(tokens) : tokens, english)
@@ -158,6 +160,7 @@ export function cleanLine(text: string, english: boolean): string {
 
 /** A short line that only acknowledges ("Mm-hmm.", "Yeah, yeah.", "Got it."): never one with a question or content */
 export function isBackchannel(text: string): boolean {
+  if (isBurmeseText(text)) return isBurmeseBackchannel(text)
   if (/\?\s*$/.test(text) || /\p{N}/u.test(text)) return false
   const words = text.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\s'-]/gu, ' ').replace(BACKCHANNEL_PHRASES, 'yeah').split(/\s+/).filter(Boolean)
   return words.length > 0 && words.length <= 4 && words.every((w) => BACKCHANNEL.has(w))
@@ -196,6 +199,9 @@ export function cleanLines<L extends Said>(lines: L[], english: boolean): L[] {
   const out: L[] = []
   for (let i = 0; i < cleaned.length;) {
     const prev = out.at(-1)
+    // Burmese "ဟုတ်ကဲ့" and "အင်း" come so often, and a meeting is often one recording with every voice in it, that
+    // one goes wherever it doesn't answer a question, whoever said it
+    if (isBurmeseText(cleaned[i].text) && isBurmeseBackchannel(cleaned[i].text) && !(prev && asksBurmese(prev.text))) { i++; continue }
     let j = i
     while (prev && j < cleaned.length && voice(cleaned[j]) !== voice(prev) && isBackchannel(cleaned[j].text)) j++
     const next = cleaned[j]

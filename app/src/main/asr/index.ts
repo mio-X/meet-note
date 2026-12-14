@@ -15,7 +15,8 @@ import { basename, dirname, join } from 'node:path'
 import { createWhisperServer, parakeetServerPath, recoverer, vadModelPath, whisperServerPath, type WhisperServer } from './server'
 import { clipStart, hearsClip } from './speedCheck'
 import { MissingDictationModel } from '../../shared/dictation'
-import type { BurmeseRecognizer } from './burmeseProcess'
+import type { BurmeseRecognizer, BurmeseVariant } from './burmeseProcess'
+import type { TranscribeEngine } from '../../shared/transcription'
 import { createParakeetReader, createTranscriber, type Line, type Target, type Transcribe } from './transcribe'
 import { engineFor, parakeetCovers } from './parakeet'
 import { meetingWords, respell, whisperPrompt } from '../vocab'
@@ -136,7 +137,9 @@ export function liveSilentMs(id: string, now = Date.now()): number {
 }
 
 /** language: a code whisper is told for every chunk instead of the spoken setting (a phone recording's own) */
-export type RecordedOptions = { nameOf?: (startMs: number, endMs: number) => string | null; signal?: AbortSignal; progress?: (ms: number) => void; fromMs?: Partial<Record<Track,number>>; save?: (segments: Omit<Segment,'id'>[]) => void; language?: string }
+export type RecordedOptions = { nameOf?: (startMs: number, endMs: number) => string | null; signal?: AbortSignal; progress?: (ms: number) => void; fromMs?: Partial<Record<Track,number>>; save?: (segments: Omit<Segment,'id'>[]) => void; language?: string
+  /** Meet Note: what reads it (Transcribe again with…); the Burmese models hear every track as Burmese, whisper never hands it to them */
+  engine?: TranscribeEngine }
 type Recorded = (id: string, tracks: Partial<Record<Track, AsyncIterable<Float32Array>>>, stopped?: () => boolean, options?: RecordedOptions) => Promise<boolean>
 let recorded: Recorded = async () => false
 /**
@@ -214,7 +217,7 @@ export function warmDictation(): Promise<void> | undefined {
 
 export const SERVER_IDLE_MS = 10 * 60_000
 /** the Burmese model's process, let go with the speech servers after the last meeting */
-let idleBurmese: BurmeseRecognizer | undefined
+const idleBurmese = new Set<BurmeseRecognizer>()
 let idleTimer: NodeJS.Timeout | undefined
 let idleMs = SERVER_IDLE_MS
 
@@ -245,11 +248,11 @@ function serverFor(model: string, pidFile: string | undefined, make?: (model: st
 /** no meeting left to transcribe: whisper-server's memory goes back to the Mac after a while */
 function armServerIdle() {
   clearTimeout(idleTimer)
-  if (sessions.size || (!servers.size && !idleBurmese)) return
+  if (sessions.size || (!servers.size && !idleBurmese.size)) return
   idleTimer = setTimeout(() => {
     if (sessions.size) return
-    idleBurmese?.stop()
-    idleBurmese = undefined
+    for (const bm of idleBurmese) bm.stop()
+    idleBurmese.clear()
     const all = [...servers.values()]
     servers.clear()
     for (const s of all) void s.srv.stop().catch((e) => console.error('stopping a speech server failed', e))
@@ -309,7 +312,7 @@ export function hookTranscription(p: {
   /** the spoken language picked in Settings or the note (English only when left out) */
   spoken?: () => Spoken
   /** Meet Note: the Burmese model (asr/burmeseProcess.ts), for Burmese tracks; none: whisper reads Burmese too */
-  burmese?: () => BurmeseRecognizer | undefined
+  burmese?: (variant?: BurmeseVariant) => BurmeseRecognizer | undefined
   /** a live transcript came out incomplete (whisper-server died, #127): its saved recording waits to be transcribed */
   queued?: (meetingId: string) => void
   /** Windows and Linux, from the speed check: whisper on the processor alone (faster there than the built-in graphics) */
@@ -365,7 +368,10 @@ export function hookTranscription(p: {
         // no other meeting on it: a graphics card set aside earlier gets another chance (#156: it stayed off until a restart)
         if (!sessions.size) srv.gpuAgain(later ? 'a saved recording' : 'a new meeting')
         const pk = parakeetTrouble ? undefined : p.parakeet?.()
-        const told = options?.language ?? whisperLanguage(spokenNow())
+        const engine = options?.engine ?? 'auto'
+        // a Burmese model picked by hand hears every track as Burmese
+        const asked = options?.language ?? (engine === 'burmese' || engine === 'burmese-openslr80' ? 'my' : undefined)
+        const told = asked ?? whisperLanguage(spokenNow())
         const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
         const pkSrv = pk && serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, { slot: 'parakeet' })
         // the small whisper, where the main one is a bigger model: on the processor on Windows and Linux (it is tiny, and the graphics card stays the main whisper's)
@@ -449,8 +455,8 @@ export function hookTranscription(p: {
           },
           onUncovered: (language: string) => { try { p.uncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) } },
         }
-        const bm = p.burmese?.()
-        if (bm) idleBurmese = bm
+        const bm = engine === 'whisper' ? undefined : p.burmese?.(engine === 'burmese-openslr80' ? 'openslr80' : 'main')
+        if (bm) idleBurmese.add(bm)
         const burmese = bm && {
           read: bm.read,
           onFailed: ({ track, error, never }: { track: Track; error: unknown; never: boolean }) =>
@@ -461,7 +467,7 @@ export function hookTranscription(p: {
           timeoutMs: (n) => (later && srv.cpuOnly ? Math.max(srv.timeoutMs(n), Math.round((n / 16) * 10)) : srv.timeoutMs(n)),
           onTimed: (n, ms, used) => { srv.timed(n, ms, used); tooSlow() },
           onLanguage: (_t, lang, chars, locked) => hear(lang, chars, locked), prompt: promptOf,
-          language: () => options?.language ?? whisperLanguage(spokenNow()), signal: options?.signal })
+          language: () => asked ?? whisperLanguage(spokenNow()), signal: options?.signal })
       } else {
         console.warn('no speech model yet: this meeting is recorded but not transcribed')
         setTimeout(() => warnOnce('no-speech-model'), NO_MODEL_NOTE_DELAY_MS)
@@ -719,4 +725,4 @@ export async function releaseIdleSpeech(): Promise<void> {
   await Promise.all(all.map((s) => s.srv.stop().catch((e) => console.error('stopping a speech server failed', e))))
 }
 
-export function stopTranscriptionServer() { clearTimeout(idleTimer); idleBurmese?.stop(); idleBurmese = undefined; for (const s of servers.values()) s.srv.kill(); servers.clear() }
+export function stopTranscriptionServer() { clearTimeout(idleTimer); for (const bm of idleBurmese) bm.stop(); idleBurmese.clear(); for (const s of servers.values()) s.srv.kill(); servers.clear() }

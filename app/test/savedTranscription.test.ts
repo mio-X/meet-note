@@ -123,3 +123,11 @@ it('does not spin while a live transcript is the only thing holding a queued mee
   expect(spy.mock.calls.length).toBeLessThanOrEqual(2)
   local.shutdown()
 })
+it('Meet Note: transcribes again with the model picked, and with the usual one after that',async()=>{
+ const id=note().id;store.addSegments([line(id,0,300,'Original words')])
+ transcribe.mockImplementation(async(_id,_tracks,options)=>{options.save?.([line(id,0,100,'Again')]);return true})
+ await jobs.start(id,true,'burmese-openslr80');await vi.waitFor(()=>expect(store.meeting(id)?.transcriptionState).toBe('done'))
+ expect(transcribe.mock.calls[0][2].engine).toBe('burmese-openslr80')
+ await jobs.start(id,true);await vi.waitFor(()=>expect(transcribe).toHaveBeenCalledTimes(2));await vi.waitFor(()=>expect(jobs.owns(id)).toBe(false))
+ expect(transcribe.mock.calls[1][2].engine).toBeUndefined()
+})

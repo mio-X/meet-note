@@ -18,6 +18,10 @@ Burmese is transcribed by freococo/myanmar_asr (Apache 2.0) through ONNX Runtime
 
 Pick **Burmese** as the spoken language (the note's footer, or Settings → Language). Every chunk is then read by the Burmese model. In Multi-language, a track Whisper hears as Burmese moves to the Burmese model once it is sure.
 
+To read a saved recording again with another model, open the note's **⋯** menu → **Transcribe again with…** and pick Myanmar ASR, Myanmar ASR OpenSLR-80 (the same model tuned on Google's OpenSLR-80 read speech), Whisper, or Automatic.
+
+**Clean** view in Burmese leaves out lines that are only a yes (ဟုတ်, ဟုတ်ကဲ့, အင်း, အေး…) unless they answer a question, drops filler phrases (အင်း, အဲ, အော်) and phrases said twice in a row, and ends a statement with ။. Verbatim still shows every word.
+
 ## Build
 
 You need Node.js 24, pnpm 10.7.0, CMake, Rust, the Vulkan SDK and the Visual Studio C++ Build Tools.

@@ -10,14 +10,16 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO = 'mio-X/meet-note'
-const TAG = 'burmese-model-v1'
-export const FILES = {
-  'myanmar_asr.onnx': '0014121510b5c88ccce57598075f2902f21b7a75b7bde89f1a7c1cc02275300e',
-  'tokens.json': '515e83f71ce55ec8a02cfbfbff53902131e958db60c443fa459227f0c0801253',
-}
+const TOKENS = '515e83f71ce55ec8a02cfbfbff53902131e958db60c443fa459227f0c0801253'
+/** the main model, and in openslr80/ its fine-tune on Google's OpenSLR-80 (offered by "Transcribe again with") */
+export const MODELS = [
+  { tag: 'burmese-model-v1', sub: '', files: { 'myanmar_asr.onnx': '0014121510b5c88ccce57598075f2902f21b7a75b7bde89f1a7c1cc02275300e', 'tokens.json': TOKENS } },
+  { tag: 'burmese-model-openslr80-v1', sub: 'openslr80', files: { 'myanmar_asr.onnx': '083607306d0eb0cdb8b08bbd8e4ac9f2a1666ea7fc1a84f53dab439e3f57af03', 'tokens.json': TOKENS } },
+]
+export const FILES = MODELS[0].files
 
 const here = dirname(fileURLToPath(import.meta.url))
-const dir = join(here, '..', 'resources', 'burmese')
+const root = join(here, '..', 'resources', 'burmese')
 const sha = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 
 function token() {
@@ -27,8 +29,12 @@ function token() {
 
 async function main() {
   if (process.env.YOGURT_NO_BURMESE === '1') { console.log('Burmese model left out (YOGURT_NO_BURMESE=1)'); return }
+  for (const m of MODELS) await fetchModel(m.tag, join(root, m.sub), m.files)
+}
+
+async function fetchModel(TAG, dir, FILES) {
   const missing = Object.entries(FILES).filter(([name, sum]) => !existsSync(join(dir, name)) || sha(join(dir, name)) !== sum)
-  if (!missing.length) { console.log('the Burmese model is up to date'); return }
+  if (!missing.length) { console.log(`the Burmese model in ${dir} is up to date`); return }
   const auth = token()
   if (!auth) throw new Error(`the Burmese model needs a GitHub token to download from ${REPO} (set GITHUB_TOKEN, or sign in with gh auth login), or YOGURT_NO_BURMESE=1 to build without it`)
   const headers = { Authorization: `Bearer ${auth}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'meet-note-build' }

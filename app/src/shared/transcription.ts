@@ -1,4 +1,8 @@
 import { t } from './i18n'
+/** Meet Note: what reads a recording transcribed again. auto: the Burmese model for Burmese, whisper (and Parakeet) for the rest */
+export type TranscribeEngine = 'auto' | 'burmese' | 'burmese-openslr80' | 'whisper'
+export const TRANSCRIBE_ENGINES: TranscribeEngine[] = ['auto', 'burmese', 'burmese-openslr80', 'whisper']
+export const isTranscribeEngine = (x: unknown): x is TranscribeEngine => TRANSCRIBE_ENGINES.includes(x as TranscribeEngine)
 export type TranscriptionState = 'manual' | 'preparing' | 'queued' | 'transcribing' | 'waiting-model' | 'waiting-recording' | 'stopped' | 'error' | 'done'
 export const transcriptionBusy = (state?: TranscriptionState | null) => !!state && ['preparing','queued','transcribing','waiting-model','waiting-recording'].includes(state)
 export function transcriptionLabel(state?: TranscriptionState | null) {
