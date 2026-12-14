@@ -1,0 +1,99 @@
+# Meet Note: builds llama.cpp's llama-server for Windows x64 (Vulkan for the graphics card, every CPU variant), checks it
+# reads Burmese with aungzaythant/Raj-1.7B, and releases the zip that Settings → Models downloads with the Raj model.
+name: Burmese Raj runtime
+on:
+  workflow_dispatch:
+    inputs:
+      llama: { description: 'llama.cpp commit or branch', default: 'master' }
+      revision: { description: 'Raj-1.7B revision', default: '7dbed379408543ec4b88b6a28f2435422b83c5fe' }
+      tag: { description: 'release tag', default: 'raj-runtime-v1' }
+env:
+  VULKAN_SDK_VERSION: 1.4.341.1
+  VULKAN_SDK_SHA256_WINDOWS: bcf2d75aa9556889ab974858666e20b3655b6055a0db704ccb47279ff33b5bfe
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults: { run: { shell: bash } }
+    steps:
+      - name: Vulkan SDK (cached)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/vulkansdk-dl
+          key: vulkansdk-Windows-${{ env.VULKAN_SDK_VERSION }}
+      - name: Vulkan SDK
+        run: |
+          mkdir -p "$RUNNER_TEMP/vulkansdk-dl" && cd "$RUNNER_TEMP/vulkansdk-dl"
+          v=$VULKAN_SDK_VERSION; f=vulkansdk-windows-X64-$v.exe
+          [ -f "$f" ] || curl -sSfL --retry 3 -o "$f" "https://sdk.lunarg.com/sdk/download/$v/windows/$f"
+          echo "$VULKAN_SDK_SHA256_WINDOWS  $f" | sha256sum -c -
+          ./"$f" --root "C:\\VulkanSDK\\$v" --accept-licenses --default-answer --confirm-command install
+          echo "VULKAN_SDK=C:\\VulkanSDK\\$v" >> "$GITHUB_ENV"
+          echo "C:\\VulkanSDK\\$v\\Bin" >> "$GITHUB_PATH"
+      - name: llama.cpp source
+        run: |
+          git clone -q https://github.com/ggml-org/llama.cpp llama && cd llama && git checkout -q "${{ inputs.llama }}"
+          echo "LLAMA_COMMIT=$(git rev-parse HEAD)" >> $GITHUB_ENV; git log -1 --format='llama.cpp %H %cd'
+      - name: Build llama-server (Vulkan + CPU)
+        run: |
+          cd llama
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DGGML_VULKAN=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON
+          cmake --build build --config Release -j 4 --target llama-server
+          # the CPU and Vulkan backends are their own DLLs with GGML_BACKEND_DL: build whatever targets they are
+          cmake --build build --config Release -j 4 2>&1 | tail -3
+          ls build/bin/Release
+      - name: Package
+        run: |
+          mkdir -p out/raj-runtime
+          cp llama/build/bin/Release/llama-server.exe llama/build/bin/Release/*.dll out/raj-runtime/
+          cp llama/LICENSE out/raj-runtime/LICENSE-llama.cpp.txt
+          echo "llama.cpp $LLAMA_COMMIT, built by .github/workflows/burmese-raj-runtime.yml" > out/raj-runtime/VERSION.txt
+          cd out && 7z a -tzip -mx=9 raj-runtime-windows-x64.zip raj-runtime > /dev/null && ls -la
+      - name: Raj model
+        run: |
+          mkdir -p m
+          for f in Raj-1.7B-Q8_0.gguf mmproj-Raj-1.7B-Q8_0.gguf; do curl -sSfL --retry 3 "https://huggingface.co/aungzaythant/Raj-1.7B/resolve/${{ inputs.revision }}/gguf/$f" -o "m/$f"; done
+          ls -la m
+      - name: Burmese test speech (FLEURS my_mm, CC BY 4.0)
+        run: |
+          curl -sSfL --retry 3 https://huggingface.co/datasets/google/fleurs/resolve/main/data/my_mm/audio/test.tar.gz -o fleurs.tgz
+          mkdir clips && tar xzf fleurs.tgz -C clips && find clips -name '*.wav' | head -3 > clips.txt; cat clips.txt
+      - name: Read Burmese through llama-server
+        run: |
+          ./out/raj-runtime/llama-server.exe -m m/Raj-1.7B-Q8_0.gguf --mmproj m/mmproj-Raj-1.7B-Q8_0.gguf --host 127.0.0.1 --port 8765 -c 8192 -t 4 > server.log 2>&1 &
+          for i in $(seq 1 120); do curl -sf http://127.0.0.1:8765/health >/dev/null && break; sleep 2; done
+          python - <<'PY'
+          import base64, json, time, urllib.request
+          for path in open('clips.txt').read().split():
+              data = base64.b64encode(open(path, 'rb').read()).decode()
+              body = {'messages': [{'role': 'user', 'content': [{'type': 'input_audio', 'input_audio': {'data': data, 'format': 'wav'}}, {'type': 'text', 'text': 'Transcribe the audio.'}]}],
+                      'temperature': 0, 'max_tokens': 2048}
+              t = time.time()
+              req = urllib.request.Request('http://127.0.0.1:8765/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
+              out = json.load(urllib.request.urlopen(req, timeout=600))
+              text = out['choices'][0]['message']['content']
+              print(f'{path}: {time.time() - t:.1f} s: {text}')
+              assert '<asr_text>' in text or len(text.strip()) > 5, 'no transcript'
+          PY
+          tail -5 server.log
+      - name: Checksums
+        run: |
+          cd out && sha256sum raj-runtime-windows-x64.zip > SHA256SUMS
+          (cd ../m && sha256sum *.gguf) | sed 's/^/# raj-1.7b ${{ inputs.revision }}: /' >> SHA256SUMS; cat SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: raj-runtime, path: "out/raj-runtime-windows-x64.zip\nout/SHA256SUMS" }
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}' }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: raj-runtime, path: out }
+      - name: Release (once)
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG is already released"; exit 0; fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Raj runtime (llama.cpp llama-server, Windows x64)" \
+            --notes "llama.cpp (MIT) llama-server with Vulkan and CPU backends, for aungzaythant/Raj-1.7B (Apache 2.0). Downloaded by Meet Note from Settings → Models." \
+            out/raj-runtime-windows-x64.zip out/SHA256SUMS
