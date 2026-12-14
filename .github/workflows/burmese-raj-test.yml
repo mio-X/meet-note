@@ -1,0 +1,50 @@
+# Meet Note: tries aungzaythant/Raj-1.7B (Qwen3-ASR, Burmese + English) with llama.cpp on Mio's 3 meeting recordings
+# (test-audio branch), 25 s chunks, CPU only, and times it. Compare with the current model's text by hand.
+name: Burmese Raj test
+on:
+  workflow_dispatch:
+    inputs:
+      repo: { description: 'Hugging Face model', default: 'aungzaythant/Raj-1.7B' }
+      model: { description: 'model file', default: 'gguf/Raj-1.7B-Q8_0.gguf' }
+      mmproj: { description: 'audio projector file', default: 'gguf/mmproj-Raj-1.7B-Q8_0.gguf' }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: test-audio, path: audio }
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+      - name: llama.cpp (latest release, Linux x64)
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          url=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq '[.assets[]|select(.name|test("bin-ubuntu-x64\\.(zip|tar\\.gz)$"))][0].browser_download_url')
+          echo "$url"; mkdir llama && cd llama && curl -sSL "$url" -o pkg
+          case "$url" in *.zip) unzip -q pkg ;; *) tar xzf pkg ;; esac
+          bin=$(dirname "$(find "$PWD" -name llama-mtmd-cli -type f | head -1)"); echo "BIN=$bin" >> $GITHUB_ENV; ls "$bin" | head -50
+      - name: model
+        run: |
+          mkdir m
+          for f in "${{ inputs.model }}" "${{ inputs.mmproj }}"; do curl -sSfL "https://huggingface.co/${{ inputs.repo }}/resolve/main/$f" -o "m/$(basename "$f")"; done
+          ls -la m
+      - name: transcribe
+        run: |
+          export LD_LIBRARY_PATH="$BIN:$LD_LIBRARY_PATH"
+          M="m/$(basename "${{ inputs.model }}")"; P="m/$(basename "${{ inputs.mmproj }}")"
+          for w in audio/meeting-*.wav; do
+            n=$(basename "$w" .wav); mkdir -p "chunks/$n"
+            ffmpeg -loglevel error -i "$w" -ar 16000 -ac 1 -f segment -segment_time 25 "chunks/$n/%03d.wav"
+            echo "## $n" >> result.md; start=$(date +%s.%N)
+            for c in chunks/$n/*.wav; do
+              out=$("$BIN/llama-mtmd-cli" -m "$M" --mmproj "$P" --audio "$c" -p "" -c 8192 -n 512 --temp 0 -t 4 --no-warmup 2>"$c.log" || true)
+              [ -z "$out" ] && { echo "--- log $c"; tail -20 "$c.log"; }
+              echo "**$(basename "$c" .wav)** $out" | tee -a result.md
+            done
+            end=$(date +%s.%N); dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$w")
+            echo "" >> result.md; echo "_${dur} s of audio in $(echo "$end - $start" | bc) s (4 CPU threads, includes loading the model per chunk)_" | tee -a result.md; echo >> result.md
+          done
+          cat result.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: raj-test, path: "result.md\nchunks/**/*.log" }
