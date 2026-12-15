@@ -1691,7 +1691,10 @@ app.on('window-all-closed', () => {})
 /** Meet Note: one Burmese model process per model (it starts on the first Burmese chunk); none until it is downloaded */
 const burmeseMade = new Map<BurmeseVariant, BurmeseRecognizer>()
 let speechModels: ReturnType<typeof createSpeechModels> | undefined
-function burmeseRecognizer(variant: BurmeseVariant = 'main'): BurmeseRecognizer | undefined {
+function burmeseRecognizer(picked?: BurmeseVariant): BurmeseRecognizer | undefined {
+  // none picked: Myanmar ASR, else Nara SAR, else OpenSLR-80, whichever is downloaded (Raj is too slow to pick unasked);
+  // whisper on the processor can take several times a meeting's length, so any Burmese model beats it
+  const variant = picked ?? (['main', 'nara', 'openslr80'] as const).find((v) => burmeseMade.has(v) || speechModels?.dir(v) || burmeseModelDir(v)) ?? 'main'
   const have = burmeseMade.get(variant)
   if (have) return have
   // downloaded in Settings → Models; a development build may have it in resources/burmese (scripts/burmese-model.mjs)

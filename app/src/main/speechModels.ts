@@ -17,9 +17,9 @@ export type SpeechModel = { id: string; variant: BurmeseVariant; name: string; p
 
 /** where the converted models are published: this repository's releases (burmese/export_onnx.py made them; .github/workflows/burmese-model.yml) */
 export const MODEL_BASE = 'https://github.com/mio-X/meet-note/releases/download'
-/** Raj from Hugging Face, pinned to a revision; llama.cpp's llama-server to run it from this repository's raj-runtime-v1 release (.github/workflows/burmese-raj-runtime.yml) */
+/** Raj from Hugging Face, pinned to a revision; llama.cpp's llama-server to run it from this repository's raj-runtime-v3 release (.github/workflows/burmese-raj-runtime.yml) */
 const RAJ_BASE = 'https://huggingface.co/aungzaythant/Raj-1.7B/resolve/7dbed379408543ec4b88b6a28f2435422b83c5fe/gguf'
-const RAJ_RUNTIME_SHA256 = '39dbd36e1d5a70ba2dd32b215e01b7b88b3cfe86308b1a166a94762e7cb2b776', RAJ_RUNTIME_BYTES = 25162803
+const RAJ_RUNTIME_SHA256 = 'a8952f5a7fb4fe50805aed7929d698b99ee8eddef207d059c811be560d9d636d', RAJ_RUNTIME_BYTES = 16082976
 const RAJ_MODEL_SHA256 = '7888844eb4b5f7a7d6123d07255cf93b6f35671abd2d4da13a557fc125ffd180', RAJ_MMPROJ_SHA256 = '1345a70dda8fc0b4d7984961d6c5ad868d7d47cf91d3f7f963b30f218fbf16ba'
 const TOKENS = { name: 'tokens.json', sha256: '515e83f71ce55ec8a02cfbfbff53902131e958db60c443fa459227f0c0801253', bytes: 41569 }
 export const SPEECH_MODELS: SpeechModel[] = [
@@ -42,7 +42,7 @@ export const SPEECH_MODELS: SpeechModel[] = [
     ] },
   { id: 'raj-1.7b', variant: 'raj', name: 'Raj 1.7B (Burmese and English)', purpose: 'aungzaythant/Raj-1.7B: punctuation, numbers as digits, English words in English. Slow: for Re-transcribe after a meeting, not live.',
     files: [
-      { name: 'raj-runtime-windows-x64.zip', url: `${MODEL_BASE}/raj-runtime-v1/raj-runtime-windows-x64.zip`, sha256: RAJ_RUNTIME_SHA256, bytes: RAJ_RUNTIME_BYTES, unzip: 'raj-runtime/llama-server.exe' },
+      { name: 'raj-runtime-windows-x64.zip', url: `${MODEL_BASE}/raj-runtime-v3/raj-runtime-windows-x64.zip`, sha256: RAJ_RUNTIME_SHA256, bytes: RAJ_RUNTIME_BYTES, unzip: 'raj-runtime/llama-server.exe' },
       { name: 'Raj-1.7B-Q8_0.gguf', url: `${RAJ_BASE}/Raj-1.7B-Q8_0.gguf`, sha256: RAJ_MODEL_SHA256, bytes: 1834422144 },
       { name: 'mmproj-Raj-1.7B-Q8_0.gguf', url: `${RAJ_BASE}/mmproj-Raj-1.7B-Q8_0.gguf`, sha256: RAJ_MMPROJ_SHA256, bytes: 348336480 },
     ] },

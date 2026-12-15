@@ -455,7 +455,8 @@ export function hookTranscription(p: {
           },
           onUncovered: (language: string) => { try { p.uncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) } },
         }
-        const bm = engine === 'whisper' ? undefined : p.burmese?.(engine === 'burmese-openslr80' ? 'openslr80' : engine === 'raj' ? 'raj' : engine === 'nara' ? 'nara' : 'main')
+        // Automatic: whichever Burmese model is downloaded (the app's choice); a model picked by hand: that one
+        const bm = engine === 'whisper' ? undefined : p.burmese?.(engine === 'burmese-openslr80' ? 'openslr80' : engine === 'raj' ? 'raj' : engine === 'nara' ? 'nara' : engine === 'burmese' ? 'main' : undefined)
         if (bm) idleBurmese.add(bm)
         const burmese = bm && {
           read: bm.read,
