@@ -6,7 +6,7 @@ on:
     inputs:
       llama: { description: 'llama.cpp commit or branch', default: 'master' }
       revision: { description: 'Raj-1.7B revision', default: '7dbed379408543ec4b88b6a28f2435422b83c5fe' }
-      tag: { description: 'release tag', default: 'raj-runtime-v2' }
+      tag: { description: 'release tag', default: 'raj-runtime-v3' }
 env:
   VULKAN_SDK_VERSION: 1.4.341.1
   VULKAN_SDK_SHA256_WINDOWS: bcf2d75aa9556889ab974858666e20b3655b6055a0db704ccb47279ff33b5bfe
@@ -37,7 +37,7 @@ jobs:
       - name: Build llama-server (Vulkan + CPU)
         run: |
           cd llama
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
             -DGGML_VULKAN=ON -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON
           cmake --build build --config Release -j 4 --target llama-server
           # the CPU and Vulkan backends are their own DLLs with GGML_BACKEND_DL: build whatever targets they are
@@ -61,6 +61,12 @@ jobs:
               if name.startswith(('vcruntime', 'msvcp', 'vcomp', 'concrt')):
                   src = os.path.join(os.environ['SystemRoot'], 'System32', name)
                   shutil.copy(src, 'out/raj-runtime/'); print('bundled', name)
+          # anything else must be in the folder or part of every Windows (vulkan-1.dll comes with the graphics driver; ggml-vulkan.dll is skipped without it)
+          system = ('kernel32', 'advapi32', 'crypt32', 'ws2_32', 'user32', 'shell32', 'ole32', 'bcrypt', 'ntdll', 'shlwapi', 'gdi32', 'version', 'dbghelp', 'vulkan-1')
+          here = {n.lower() for n in os.listdir('out/raj-runtime')}
+          missing = [n for n in sorted(seen) if n not in here and not n.startswith('api-ms-win-') and n[:-4] not in system]
+          print('missing:', missing)
+          assert not missing, f'llama-server needs DLLs that are not in the zip: {missing}'
           PY
           echo "llama.cpp $LLAMA_COMMIT, built by .github/workflows/burmese-raj-runtime.yml" > out/raj-runtime/VERSION.txt
           cd out && 7z a -tzip -mx=9 raj-runtime-windows-x64.zip raj-runtime > /dev/null && ls -la
