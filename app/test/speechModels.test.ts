@@ -36,7 +36,7 @@ it('Meet Note: a damaged download is not used, and says why', async () => {
 
 it('Meet Note: the models come from this repository\'s releases, and Raj from Hugging Face at a pinned revision', () => {
   for (const m of SPEECH_MODELS) for (const f of m.files) {
-    expect(f.url).toMatch(/^https:\/\/(github\.com\/mio-X\/meet-note\/releases\/download\/(burmese-model-|raj-runtime-)|huggingface\.co\/aungzaythant\/Raj-1\.7B\/resolve\/[0-9a-f]{40}\/)/)
+    expect(f.url).toMatch(/^https:\/\/(github\.com\/mio-X\/meet-note\/releases\/download\/(burmese-model-|raj-runtime-|nara-sar-)|huggingface\.co\/aungzaythant\/Raj-1\.7B\/resolve\/[0-9a-f]{40}\/)/)
     expect(f.sha256).toMatch(/^[0-9a-f]{64}$/)
     expect(f.bytes).toBeGreaterThan(0)
   }

@@ -20,7 +20,9 @@ First download **Myanmar ASR** in Settings → Models → Burmese speech models 
 
 Pick **Burmese** as the spoken language (the note's footer, or Settings → Language). Every chunk is then read by the Burmese model. In Multi-language, a track Whisper hears as Burmese moves to the Burmese model once it is sure.
 
-To read a saved recording again with another model, use **Re-transcribe…** beside Clean/Verbatim (or the note's **⋯** menu → **Transcribe again with…**) and pick Myanmar ASR, Myanmar ASR OpenSLR-80 (the same model tuned on Google's OpenSLR-80 read speech), Raj 1.7B, Whisper, or Automatic.
+To read a saved recording again with another model, use **Re-transcribe…** beside Clean/Verbatim (or the note's **⋯** menu → **Transcribe again with…**) and pick Myanmar ASR, Myanmar ASR OpenSLR-80 (the same model tuned on Google's OpenSLR-80 read speech), Nara SAR, Raj 1.7B, Whisper, or Automatic.
+
+**Nara SAR** ([YeeNyunn/nara-sar](https://huggingface.co/YeeNyunn/nara-sar), Apache 2.0, from Meta's omniASR-CTC-300M) is an optional 450 MB download in Settings → Models, copied unchanged to this repo's `nara-sar-v1` release. Its decoder (beam search with its character language model and Burmese syllable rules) is ported to TypeScript in `app/src/main/asr/naraDecoder.ts` and gives the same text as its Python on Mio's meetings. It reads about 6 times faster than real time on 4 cores.
 
 **Raj 1.7B** ([aungzaythant/Raj-1.7B](https://huggingface.co/aungzaythant/Raj-1.7B), Apache 2.0, built on Qwen3-ASR) is an optional 2.2 GB download in Settings → Models, run by llama.cpp's llama-server (MIT, built by `.github/workflows/burmese-raj-runtime.yml`). It adds punctuation, writes numbers as digits and keeps English words in English, but takes a few times the recording's length without a graphics card, so it is for Re-transcribe only, not live meetings.
 

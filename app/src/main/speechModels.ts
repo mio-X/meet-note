@@ -33,6 +33,13 @@ export const SPEECH_MODELS: SpeechModel[] = [
       { name: 'myanmar_asr.onnx', url: `${MODEL_BASE}/burmese-model-openslr80-v1/myanmar_asr.onnx`, sha256: '083607306d0eb0cdb8b08bbd8e4ac9f2a1666ea7fc1a84f53dab439e3f57af03', bytes: 78113646 },
       { ...TOKENS, url: `${MODEL_BASE}/burmese-model-openslr80-v1/tokens.json` },
     ] },
+  { id: 'nara-sar', variant: 'nara', name: 'Nara SAR (Burmese and English)', purpose: 'YeeNyunn/nara-sar: spaces between words, numbers as digits, mixed English. Fast enough for any meeting. Pick it in Re-transcribe.',
+    files: [
+      { name: 'acoustic.onnx', url: `${MODEL_BASE}/nara-sar-v1/acoustic.onnx`, sha256: 'f16c6e4bc3274699004bef99af18bb4be08add6ec7d8b0a036fa48210cdab058', bytes: 365906429 },
+      { name: 'language.lm', url: `${MODEL_BASE}/nara-sar-v1/language.lm`, sha256: 'a3d35159009285b32973acbfea40ebc1dd03df71032b83119217f255d4ce3558', bytes: 83704940 },
+      { name: 'sar.json', url: `${MODEL_BASE}/nara-sar-v1/sar.json`, sha256: '2ccd3f72f3db378ec2a2749d99ed8e28e532a356d8ed0ab634c2962f75852571', bytes: 185781 },
+      { name: 'NOTICE', url: `${MODEL_BASE}/nara-sar-v1/NOTICE`, sha256: '5608e30fea7207e29fdf6f5b8c9d071f74593fe8410af85df19af67597a12fb6', bytes: 1236 },
+    ] },
   { id: 'raj-1.7b', variant: 'raj', name: 'Raj 1.7B (Burmese and English)', purpose: 'aungzaythant/Raj-1.7B: punctuation, numbers as digits, English words in English. Slow: for Re-transcribe after a meeting, not live.',
     files: [
       { name: 'raj-runtime-windows-x64.zip', url: `${MODEL_BASE}/raj-runtime-v1/raj-runtime-windows-x64.zip`, sha256: RAJ_RUNTIME_SHA256, bytes: RAJ_RUNTIME_BYTES, unzip: 'raj-runtime/llama-server.exe' },

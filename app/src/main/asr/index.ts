@@ -370,7 +370,7 @@ export function hookTranscription(p: {
         const pk = parakeetTrouble ? undefined : p.parakeet?.()
         const engine = options?.engine ?? 'auto'
         // a Burmese model picked by hand hears every track as Burmese
-        const asked = options?.language ?? (engine === 'burmese' || engine === 'burmese-openslr80' || engine === 'raj' ? 'my' : undefined)
+        const asked = options?.language ?? (engine === 'burmese' || engine === 'burmese-openslr80' || engine === 'nara' || engine === 'raj' ? 'my' : undefined)
         const told = asked ?? whisperLanguage(spokenNow())
         const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
         const pkSrv = pk && serverFor(pk.model, pidBeside('parakeet-server.pid'), p.server, { slot: 'parakeet' })
@@ -455,7 +455,7 @@ export function hookTranscription(p: {
           },
           onUncovered: (language: string) => { try { p.uncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) } },
         }
-        const bm = engine === 'whisper' ? undefined : p.burmese?.(engine === 'burmese-openslr80' ? 'openslr80' : engine === 'raj' ? 'raj' : 'main')
+        const bm = engine === 'whisper' ? undefined : p.burmese?.(engine === 'burmese-openslr80' ? 'openslr80' : engine === 'raj' ? 'raj' : engine === 'nara' ? 'nara' : 'main')
         if (bm) idleBurmese.add(bm)
         const burmese = bm && {
           read: bm.read,

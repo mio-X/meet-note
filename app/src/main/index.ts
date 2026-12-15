@@ -77,6 +77,7 @@ import { activeCapture, audioHelperPath, hookCapture, joinParts, onCaptureStart,
 import { createWidget } from './widget'
 import { createSpeechModels } from './speechModels'
 import { createRajRecognizer } from './asr/rajProcess'
+import { createNaraRecognizer } from './asr/naraProcess'
 import { burmeseModelDir, createBurmeseRecognizer, type BurmeseRecognizer, type BurmeseVariant } from './asr/burmeseProcess'
 import { liveSilentMs, hookTranscription, transcribing, transcribeRecorded, onWhisperGpuOff, meetingLanguage, settleTranscription, speechLocaleFor, spokenChanged, transcriptionBacklogMs, stopTranscriptionServer, releaseIdleSpeech, transcriptFinished, transcriptOpen, transcriptPartials, readDictation, warmDictation } from './asr'
 import { hookCallNames, type Watch } from './callNames'
@@ -1697,7 +1698,8 @@ function burmeseRecognizer(variant: BurmeseVariant = 'main'): BurmeseRecognizer 
   const dir = speechModels?.dir(variant) ?? burmeseModelDir(variant)
   if (!dir) { console.warn(`ASR: the Burmese model (${variant}) is not downloaded: whisper reads Burmese`); return undefined }
   try {
-    const made = variant === 'raj' ? createRajRecognizer({ dir }) : createBurmeseRecognizer({ workerPath: join(__dirname, 'burmese.js'), modelDir: dir, fork: (path, args) => utilityProcess.fork(path, args, { serviceName: 'Meet Note Burmese speech' }) })
+    const fork = (path: string, args: string[]) => utilityProcess.fork(path, args, { serviceName: 'Meet Note speech' })
+    const made = variant === 'raj' ? createRajRecognizer({ dir }) : variant === 'nara' ? createNaraRecognizer({ workerPath: join(__dirname, 'nara.js'), modelDir: dir, fork }) : createBurmeseRecognizer({ workerPath: join(__dirname, 'burmese.js'), modelDir: dir, fork: (path, args) => utilityProcess.fork(path, args, { serviceName: 'Meet Note Burmese speech' }) })
     burmeseMade.set(variant, made)
     return made
   } catch (e) { console.error(`ASR: the Burmese model (${variant}) could not be set up`, e); return undefined }

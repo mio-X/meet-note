@@ -4,7 +4,7 @@ import { ctcTokens, type BurmeseToken } from './burmese'
 import type { BurmeseAnswer } from './burmeseWorker'
 
 /** the Burmese models the build bundles: the main one, and its fine-tune on OpenSLR-80 (for "Transcribe again with") */
-export type BurmeseVariant = 'main' | 'openslr80' | 'raj'
+export type BurmeseVariant = 'main' | 'openslr80' | 'raj' | 'nara'
 
 /** the files the build bundles (scripts/burmese-model.mjs): resources/burmese next to the app's other resources, the OpenSLR-80 one in openslr80/ */
 export function burmeseModelDir(variant: BurmeseVariant = 'main'): string | undefined {
