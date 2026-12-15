@@ -1,0 +1,26 @@
+# Meet Note: copies YeeNyunn/nara-sar (Burmese/English speech recognition, Apache 2.0) at a pinned revision onto a
+# release of this repository: the INT8 ONNX model, its tokenizer, decoder settings, character LM and reference code.
+name: Burmese Nara SAR mirror
+on:
+  workflow_dispatch:
+    inputs:
+      revision: { description: 'nara-sar revision', default: 'd3c838894d9be4f4e8195a7abccaf00ebeb407ef' }
+      tag: { description: 'release tag', default: 'nara-sar-v1' }
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}' }
+    steps:
+      - name: Download
+        run: |
+          mkdir out && cd out
+          for f in onnx/acoustic.onnx tokenizer.model sar.json language.lm config.json release_manifest.json SHA256SUMS LICENSE NOTICE README.md VALIDATION.md transcribe.py sar_acoustic.py sar_decoder.py sar_syllables.py requirements.txt; do
+            curl -sSfL --retry 3 "https://huggingface.co/YeeNyunn/nara-sar/resolve/${{ inputs.revision }}/$f" -o "$(basename "$f" | sed 's#^SHA256SUMS$#upstream-SHA256SUMS#')"
+          done
+          sha256sum * | grep -v '  SHA256SUMS$' > SHA256SUMS; cat SHA256SUMS; ls -la
+      - name: Release (once)
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG is already released"; exit 0; fi
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Nara SAR (Burmese/English speech recognition), mirror" \
+            --notes "YeeNyunn/nara-sar at ${{ inputs.revision }} (Apache 2.0), unchanged. Read by Meet Note's Nara SAR model." out/*
